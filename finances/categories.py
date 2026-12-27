@@ -76,8 +76,12 @@ class Categorizer:
             c for c in self._categories.values() if c.kind == UNCATEGORIZED
         )
 
+    def is_chosen(self, description: str, chosen_id: int | None) -> bool:
+        """Whether the user picked the category, for the payment or for its merchant."""
+        return chosen_id is not None or merchant_of(description) in self._merchants
+
     def category_of(self, description: str, chosen_id: int | None) -> Category:
-        rule = _matching_rule(_normalize(description))
+        rule = _matching_rule(normalize(description))
         category_id = (
             chosen_id
             or self._merchants.get(merchant_of(description))
@@ -88,7 +92,7 @@ class Categorizer:
 
 def merchant_of(description: str) -> str:
     """The name a choice is remembered under. Empty when the bank sent no text."""
-    text = _normalize(description)
+    text = normalize(description)
     rule = _matching_rule(text)
     return rule.words if rule and rule.is_name else text
 
@@ -197,7 +201,7 @@ def _matching_rule(text: str) -> Rule | None:
     return next((rule for rule in RULES if f" {rule.words} " in f" {text} "), None)
 
 
-def _normalize(description: str) -> str:
+def normalize(description: str) -> str:
     """Upper case, no accents or punctuation, no shop or receipt numbers."""
     plain = unicodedata.normalize("NFKD", description)
     plain = "".join(c for c in plain if not unicodedata.combining(c)).upper()

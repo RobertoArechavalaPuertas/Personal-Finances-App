@@ -33,7 +33,8 @@ only. A private encrypted connection, such as Tailscale, is the likely fix.
 ## Before allowing real banks
 1. The owner has tried the sandbox and agrees.
 2. The phone connection is encrypted, or `--phone` is refused while a real bank is connected.
-3. Start with a new database, so fake and real payments don't mix, and have a backup plan for it.
+3. Start with a new database, so fake and real payments don't mix, and have a backup plan for it. The app warns if there
+   are payments from files, but it can't tell sandbox payments from real ones.
 4. Register a production application and
    [link the owner's accounts](https://enablebanking.com/docs/api/linked-accounts/), which limits it to those accounts.
    Production asks for more details, such as a privacy policy address, and reportedly requires an `https` redirect URL.

@@ -1,4 +1,4 @@
-"""What the dashboard shows: a month, and maybe only one category.
+"""What the dashboard shows: a month, and maybe only one category or the payments to review.
 
 Filters travel in the web address. A value that is not valid is replaced by its default.
 """
@@ -16,13 +16,24 @@ from finances.summary import MonthTransaction
 class Filters:
     month: date  # its first day
     category: Category | None = None
+    review: bool = False  # never together with a category
+
+    @property
+    def values(self) -> dict[str, str]:
+        values = {"month": f"{self.month:%Y-%m}"}
+        if self.category:
+            values["category"] = str(self.category.id)
+        if self.review:
+            values["show"] = "review"
+        return values
 
     @property
     def address(self) -> str:
-        values = {"month": f"{self.month:%Y-%m}"}
-        if self.category:
-            values["category"] = self.category.id
-        return f"/dashboard?{urlencode(values)}"
+        return f"/dashboard?{urlencode(self.values)}"
+
+    @property
+    def edit_categories(self) -> str:
+        return f"/categories?{urlencode(self.values)}"
 
     @property
     def previous(self) -> "Filters":
@@ -37,18 +48,27 @@ class Filters:
         return replace(self, month=_parse_month(month) or self.month)
 
     def with_category(self, category: Category | None) -> "Filters":
-        return replace(self, category=category)
+        return replace(self, category=category, review=False)
 
-    def apply(self, transactions: list[MonthTransaction]) -> list[MonthTransaction]:
+    def to_review(self) -> "Filters":
+        return replace(self, category=None, review=True)
+
+    def apply(
+        self, transactions: list[MonthTransaction], reasons: dict[int, list[str]]
+    ) -> list[MonthTransaction]:
+        if self.review:
+            return [t for t in transactions if t.id in reasons]
         if self.category is None:
             return transactions
         return [t for t in transactions if t.category.id == self.category.id]
 
 
-def read_filters(month: str, category: str, categories: list[Category]) -> Filters:
+def read_filters(month: str, category: str, show: str, categories: list[Category]) -> Filters:
+    review = show == "review"
     return Filters(
         _parse_month(month) or date.today().replace(day=1),
-        {str(c.id): c for c in categories}.get(category),
+        None if review else {str(c.id): c for c in categories}.get(category),
+        review,
     )
 
 

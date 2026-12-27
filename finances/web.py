@@ -18,14 +18,17 @@ from fastapi.templating import Jinja2Templates
 from finances import bank, categories, db
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
-from finances.filters import read_filters
+from finances.filters import Filters, read_filters
 from finances.importers import ImportFileError, parse
+from finances.origins import file_payments, uses_a_bank
+from finances.review import to_review
 from finances.sample import sample_csv
 from finances.summary import month_summary
 from finances.sync import store
 
 HERE = Path(__file__).parent
 OptionalText = Annotated[str, Form()]
+FilterValues = tuple[str, str, str]  # month, category and show, as they came
 MAX_FILE_BYTES = 5 * 1024 * 1024
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -39,6 +42,20 @@ SECURITY_HEADERS = {
 def money(cents: int) -> str:
     return f"{'−' if cents < 0 else ''}€{abs(cents) // 100:,}.{abs(cents) % 100:02}"
 
+
+def asked_filters(month: str = "", category: str = "", show: str = "") -> FilterValues:
+    return month, category, show
+
+
+def sent_filters(
+    month: OptionalText = "", category: OptionalText = "", show: OptionalText = ""
+) -> FilterValues:
+    """Every form of the dashboard also sends its filters, so they survive a change."""
+    return month, category, show
+
+
+Asked = Annotated[FilterValues, Depends(asked_filters)]
+Sent = Annotated[FilterValues, Depends(sent_filters)]
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["money"] = money
@@ -74,10 +91,20 @@ def create_app(
         return templates.TemplateResponse(request, "home.html", {})
 
     @app.get("/dashboard")
-    def show_dashboard(request: Request, conn: Conn, month: str = "", category: str = ""):
-        return _dashboard(request, conn, (month, category))
-
-    # Every form of the dashboard also sends its filters: month and category.
+    def show_dashboard(request: Request, conn: Conn, asked: Asked):
+        filters = _filters(conn, asked)
+        month = f"{filters.month:%Y-%m}"
+        summary = month_summary(conn, month)
+        reasons = to_review(conn, month, summary.transactions)
+        latest = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
+        return templates.TemplateResponse(request, "dashboard.html", {
+            "filters": filters,
+            "summary": summary,
+            "reasons": reasons,
+            "transactions": filters.apply(summary.transactions, reasons),
+            "latest": latest and filters.in_month(latest[:7]),
+            "categories": categories.all_categories(conn),
+        })
 
     @app.post("/assign")
     def assign_category(
@@ -85,50 +112,56 @@ def create_app(
         transaction_id: Annotated[int, Form()],
         category_id: Annotated[int, Form()],
         applies_to: Annotated[Literal["payment", "merchant"], Form()],
-        month: OptionalText = "", category: OptionalText = "",
+        sent: Sent,
     ):
         try:
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
-        filters = read_filters(month, category, categories.all_categories(conn))
-        still_listed = filters.category is None or filters.category.id == category_id
+        filters = _filters(conn, sent)
+        still_listed = not filters.review and (
+            filters.category is None or filters.category.id == category_id
+        )
         place = f"t{transaction_id}" if still_listed else "transactions"
         return RedirectResponse(f"{filters.address}#{place}", 303)
 
     @app.get("/categories")
-    def old_categories_page():
-        return RedirectResponse("/dashboard#categories", 303)
+    def edit_categories(request: Request, conn: Conn, asked: Asked):
+        return _edit_categories(request, conn, asked)
 
     @app.post("/categories")
     def create_category(
-        request: Request, conn: Conn, name: OptionalText = "", kind: OptionalText = "",
-        month: OptionalText = "", category: OptionalText = "",
+        request: Request, conn: Conn, sent: Sent, name: OptionalText = "", kind: OptionalText = ""
     ):
-        return _change_categories(
-            request, conn, (month, category), lambda: categories.create(conn, name, kind)
-        )
+        try:
+            categories.create(conn, name, kind)
+        except CategoryError as error:
+            return templates.TemplateResponse(request, "category_new.html", {
+                "filters": _filters(conn, sent), "error": str(error), "name": name, "kind": kind,
+            }, status_code=400)
+        return RedirectResponse(_filters(conn, sent).address, 303)
 
     @app.post("/categories/{category_id}")
     def update_category(
-        request: Request, conn: Conn, category_id: int,
+        request: Request, conn: Conn, category_id: int, sent: Sent,
         name: OptionalText = "", kind: OptionalText = "",
-        month: OptionalText = "", category: OptionalText = "",
     ):
-        return _change_categories(
-            request, conn, (month, category),
-            lambda: categories.update(conn, category_id, name, kind),
-        )
+        try:
+            categories.update(conn, category_id, name, kind)
+        except CategoryError as error:
+            return _edit_categories(request, conn, sent, str(error))
+        return RedirectResponse(_filters(conn, sent).edit_categories, 303)
 
     @app.post("/categories/{category_id}/delete")
     def delete_category(
-        request: Request, conn: Conn, category_id: int, move_to: Annotated[int, Form()],
-        month: OptionalText = "", category: OptionalText = "",
+        request: Request, conn: Conn, category_id: int, sent: Sent,
+        move_to: Annotated[int, Form()],
     ):
-        return _change_categories(
-            request, conn, (month, category),
-            lambda: categories.delete(conn, category_id, move_to),
-        )
+        try:
+            categories.delete(conn, category_id, move_to)
+        except CategoryError as error:
+            return _edit_categories(request, conn, sent, str(error))
+        return RedirectResponse(_filters(conn, sent).edit_categories, 303)
 
     def bank_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
         try:
@@ -137,7 +170,8 @@ def create_app(
         except EnableBankingError as error:
             key_problem = str(error)
         return templates.TemplateResponse(request, "bank.html", {
-            "connections": bank.connections(conn), "key_problem": key_problem, **shown,
+            "connections": bank.connections(conn), "key_problem": key_problem,
+            "file_payments": file_payments(conn), **shown,
         }, status_code=status)
 
     @app.get("/bank")
@@ -151,10 +185,21 @@ def create_app(
                 names = sorted({b.name for b in client.banks()}, key=str.casefold)
         except EnableBankingError as error:
             return bank_page(request, conn, 502, error=str(error))
-        return templates.TemplateResponse(request, "bank_new.html", {"banks": names})
+        return templates.TemplateResponse(
+            request, "bank_new.html", {"banks": names, "file_payments": file_payments(conn)}
+        )
 
     @app.post("/bank/connect")
-    def connect_bank(request: Request, conn: Conn, bank_name: Annotated[str, Form(alias="bank")]):
+    def connect_bank(
+        request: Request, conn: Conn, bank_name: Annotated[str, Form(alias="bank")],
+        anyway: OptionalText = "",
+    ):
+        # Checked here too: a file may have been loaded after the page was opened.
+        if anyway != "yes" and (mixed := file_payments(conn)):
+            return templates.TemplateResponse(
+                request, "bank_new.html", {"banks": [bank_name], "file_payments": mixed},
+                status_code=409,
+            )
         try:
             with open_bank_client() as client:
                 address = bank.start(conn, client, bank_name)
@@ -211,16 +256,16 @@ def create_app(
         return RedirectResponse("/bank", 303)
 
     @app.get("/load")
-    def load_page(request: Request):
-        return templates.TemplateResponse(request, "load.html", {})
+    def load_page(request: Request, conn: Conn):
+        return _load_page(request, conn)
 
     @app.post("/load")
     def load_file(request: Request, conn: Conn, file: UploadFile | None = None):
         if file is None or not file.filename:
-            return _load_error(request, "Choose a file first.")
+            return _load_error(request, conn, "Choose a file first.")
         raw = file.file.read(MAX_FILE_BYTES + 1)
         if len(raw) > MAX_FILE_BYTES:
-            return _load_error(request, "The file is larger than 5 MB.")
+            return _load_error(request, conn, "The file is larger than 5 MB.")
         return _load(request, conn, file.filename, raw)
 
     @app.post("/load-sample")
@@ -230,56 +275,41 @@ def create_app(
     return app
 
 
-def _dashboard(
-    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str],
-    category_error: str | None = None,
-):
-    every_category = categories.all_categories(conn)
-    filters = read_filters(*filter_values, every_category)
-    summary = month_summary(conn, f"{filters.month:%Y-%m}")
-    latest = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
-    return templates.TemplateResponse(
-        request,
-        "dashboard.html",
-        {
-            "filters": filters,
-            "summary": summary,
-            "transactions": filters.apply(summary.transactions),
-            "latest": latest and filters.in_month(latest[:7]),
-            "categories": every_category,
-            "kinds": KINDS,
-            "uncategorized": UNCATEGORIZED,
-            "category_error": category_error,
-        },
-        status_code=400 if category_error else 200,
-    )
+def _filters(conn: sqlite3.Connection, values: FilterValues) -> Filters:
+    return read_filters(*values, categories.all_categories(conn))
 
 
-def _change_categories(
-    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str],
-    change: Callable[[], None],
+def _edit_categories(
+    request: Request, conn: sqlite3.Connection, filter_values: FilterValues, error: str | None = None
 ):
-    try:
-        change()
-    except CategoryError as error:
-        return _dashboard(request, conn, filter_values, str(error))
-    filters = read_filters(*filter_values, categories.all_categories(conn))
-    return RedirectResponse(f"{filters.address}#categories", 303)
+    return templates.TemplateResponse(request, "categories.html", {
+        "filters": _filters(conn, filter_values),
+        "categories": categories.all_categories(conn),
+        "kinds": KINDS,
+        "uncategorized": UNCATEGORIZED,
+        "error": error,
+    }, status_code=400 if error else 200)
 
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):
+    if uses_a_bank(conn) and not filename.lower().endswith(".json"):
+        return _load_error(request, conn, "Nothing was loaded. This app already uses a bank.")
     try:
         parsed = parse(filename, raw)
     except ImportFileError as error:
-        return _load_error(request, f"Nothing was loaded. {error}")
+        return _load_error(request, conn, f"Nothing was loaded. {error}")
     result = store(conn, parsed.transactions)
+    return _load_page(request, conn, result=result, pending=parsed.pending)
+
+
+def _load_error(request: Request, conn: sqlite3.Connection, message: str):
+    return _load_page(request, conn, 400, error=message)
+
+
+def _load_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
     return templates.TemplateResponse(
-        request, "load.html", {"result": result, "pending": parsed.pending}
+        request, "load.html", {"uses_a_bank": uses_a_bank(conn), **shown}, status_code=status
     )
-
-
-def _load_error(request: Request, message: str):
-    return templates.TemplateResponse(request, "load.html", {"error": message}, status_code=400)
 
 
 def _refusal(request: Request, password: str | None):

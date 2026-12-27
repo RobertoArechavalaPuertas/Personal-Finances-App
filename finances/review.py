@@ -1,0 +1,62 @@
+"""Payments whose category deserves a look, and why. This only warns: it changes nothing."""
+
+import sqlite3
+
+from finances.categories import UNCATEGORIZED, normalize
+from finances.summary import MonthTransaction
+
+REFUND_WORDS = ("DEVOLUCION", "REFUND", "REEMBOLSO")
+DAYS_BETWEEN_ACCOUNTS = 3
+
+
+def to_review(
+    conn: sqlite3.Connection, month: str, transactions: list[MonthTransaction]
+) -> dict[int, list[str]]:
+    """The reasons for each payment of a month, written as YYYY-MM, by its id."""
+    maybe_transfers = _maybe_transfers(conn, month)
+    reasons = {t.id: _reasons(t, t.id in maybe_transfers) for t in transactions}
+    return {id: found for id, found in reasons.items() if found}
+
+
+def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
+    name, kind = t.category.name, t.category.kind
+    reasons = []
+    if kind == UNCATEGORIZED:
+        reasons.append("No category yet")
+    if t.is_chosen:
+        return reasons  # the user has already decided the rest
+    if kind == "expense" and t.signed_cents > 0 and not _says_refund(t.description):
+        reasons.append(f"Money in, but {name} is for expenses")
+    if kind == "income" and t.signed_cents < 0:
+        reasons.append(f"Money out, but {name} is for income")
+    if kind != "ignored" and maybe_transfer:
+        reasons.append("Maybe a transfer between your accounts")
+    return reasons
+
+
+def _says_refund(description: str) -> bool:
+    return any(word.startswith(REFUND_WORDS) for word in normalize(description).split())
+
+
+def _maybe_transfers(conn: sqlite3.Connection, month: str) -> set[int]:
+    """Payments with an opposite one of the same amount, in another account, days apart.
+
+    The other one may be in another month, or already marked as not counted: then this one
+    is the half that is still missing.
+    """
+    rows = conn.execute(
+        """SELECT id FROM transactions AS t
+           WHERE substr(booking_date, 1, 7) = :month AND cents > 0 AND EXISTS (
+               SELECT 1 FROM transactions AS other
+               WHERE other.booking_date BETWEEN date(t.booking_date, :before)
+                                            AND date(t.booking_date, :after)
+                 AND other.cents = t.cents
+                 AND other.direction <> t.direction
+                 AND other.account <> t.account)""",
+        {
+            "month": month,
+            "before": f"-{DAYS_BETWEEN_ACCOUNTS} days",
+            "after": f"+{DAYS_BETWEEN_ACCOUNTS} days",
+        },
+    )
+    return {row["id"] for row in rows}

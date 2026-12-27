@@ -21,7 +21,7 @@ def load(client, text, name="bank.csv"):
 
 
 def category_id(client, name):
-    page = client.get("/dashboard").text
+    page = client.get("/categories").text
     return re.search(rf'<option value="(\d+)">{name}</option>', page)[1]
 
 

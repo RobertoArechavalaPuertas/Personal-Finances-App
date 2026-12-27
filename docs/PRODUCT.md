@@ -3,6 +3,9 @@
 ## Goal
 See where my money goes, from my phone, without typing expenses by hand. One user.
 
+**Totals come only from the bank's payments.** Nothing creates or deletes a payment, or edits its amount, date or text.
+I only choose its category.
+
 ## What it does today
 - Connects to a bank through Enable Banking, sandbox only for now, and brings its payments when I press
   "Update payments".
@@ -13,15 +16,17 @@ See where my money goes, from my phone, without typing expenses by hand. One use
 - Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, balance and totals by category in the dashboard.
 - Lists the month's transactions, newest first, for all categories or only one.
+- Shows how the month's figures are reached, and warns about payments whose category deserves a look.
 - Loading the same data again adds nothing.
 
 ## Pages
 - **Home**: the landing. It shows no financial data.
-- **Dashboard**: the month, three cards (income, expenses, balance), a category dropdown, transactions, totals by
-  category, and the categories to edit. On wide screens the dropdown and the totals by category are on the left.
+- **Dashboard**: the month, three cards (income, expenses, balance), adding a category, how the figures are calculated,
+  a category dropdown, transactions and totals by category. On wide screens the dropdown and the totals by category are on the left.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
+- **Edit categories**: rename, change how each one counts, delete. Reached from the category dropdown.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
 
@@ -32,6 +37,30 @@ Each category counts as an expense, as income or not at all. I can change that i
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
 - **Pending** payments are skipped until the bank books them.
+- **Balance** is income minus expenses: the result of the month, not the money in the account.
+
+"How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
+- what is **not counted**; and
+- what is **offset within a category**: money in of an expense category, such as a refund, or money out of an income
+  one. It is taken off both sides, because it lowers its own category instead of adding to the other card.
+
+So this always holds: money in − money out = balance + not counted in − not counted out.
+
+## Payments to review
+The dashboard counts them each month and lists them with the reason. It only warns: nothing changes by itself.
+- It is in Uncategorized.
+- Money in of an expense category, when the text has no word for a refund (DEVOLUCION, REFUND, REEMBOLSO).
+- Money out of an income category.
+- It still counts, and an opposite payment of the same amount is in another account, at most 3 days away: maybe a
+  transfer between my accounts. If I mark only one half as a transfer, the other is still listed.
+
+Choosing a category by hand, for the payment or its merchant, ends the last three.
+
+## Files or a bank, not both
+A CSV names an account in its own words and the bank by an identifier, so the same payment from both would count twice.
+- With a bank connected, or payments from one, CSV files and the sample can't be loaded. Enable Banking JSON files can:
+  they use the bank's identifier.
+- Before connecting a bank where there are payments from files, the app warns and suggests an empty database.
 
 ## What counts as the same merchant
 Case, accents, and shop or receipt numbers are ignored. For known names (Mercadona), all shops are one

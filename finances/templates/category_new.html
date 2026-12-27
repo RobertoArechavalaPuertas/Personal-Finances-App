@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_filters.html" import sent %}
+{% block title %}Add category{% endblock %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<h1>Add category</h1>
+<p class="message error" role="alert" id="problem">{{ error }}</p>
+<div class="card new-category">{% include "_category_form.html" %}</div>
+{% endblock %}

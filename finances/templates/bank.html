@@ -19,6 +19,8 @@
 </div>
 {% endif %}
 
+{% if connections and file_payments %}{% include "_file_payments.html" %}{% endif %}
+
 {% for c in connections %}
 <section class="card connection">
   <h2>{{ c.bank }}</h2>

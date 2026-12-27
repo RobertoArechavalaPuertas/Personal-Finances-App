@@ -10,14 +10,23 @@
   <a href="/dashboard">See this month</a>
 </p>
 {% endif %}
+{% if uses_a_bank %}
+<div class="message">
+  <p>This app already uses a bank, so CSV files and sample data can't be loaded. A file and the bank name the
+  same account differently: a payment that came both ways would count twice.</p>
+  <p>Enable Banking JSON files are fine, because they name the account as the bank does.</p>
+</div>
+{% endif %}
 <form class="card" method="post" action="/load" enctype="multipart/form-data">
-  <label for="file">CSV or Enable Banking JSON file</label>
-  <input id="file" type="file" name="file" accept=".csv,.json" required>
+  <label for="file">{{ "Enable Banking JSON file" if uses_a_bank else "CSV or Enable Banking JSON file" }}</label>
+  <input id="file" type="file" name="file" accept="{{ ".json" if uses_a_bank else ".csv,.json" }}" required>
   <button>Load file</button>
 </form>
+{% if not uses_a_bank %}
 <form class="card" method="post" action="/load-sample">
   <p>Fake data to try the app: last month and this month.</p>
   <button class="secondary">Load sample data</button>
 </form>
+{% endif %}
 <p class="date">Loading the same data again never creates duplicates.</p>
 {% endblock %}

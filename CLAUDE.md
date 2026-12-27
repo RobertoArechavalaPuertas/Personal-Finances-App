@@ -7,6 +7,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Fake or sandbox data only, until the owner says otherwise. Never commit real data, keys or databases.
 - Never ask for a key in chat. Never deploy or expose anything publicly without asking.
 - Bank access is read-only: no payment code.
+- Totals come only from the bank's payments. Nothing may create or delete a payment, or edit its amount, date or
+  text. The user only chooses its category. No manual expenses.
 - The owner is a data engineer: explain key decisions in plain language and ask about architecture changes.
 - The owner is designing the look. Work on behavior and keep pages plain unless asked.
 
@@ -20,15 +22,17 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/sync.py`: storing without duplicates
 - `finances/categories.py`: built-in rules, the user's categories and choices
 - `finances/db.py`: tables and migrations
-- `finances/summary.py`: month totals
+- `finances/summary.py`: month totals and how they are reached
+- `finances/review.py`: payments whose category deserves a look; it only warns
+- `finances/origins.py`: telling payments from files and from a bank apart
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
-- `finances/filters.py`: the dashboard's month and category, read from the web address
+- `finances/filters.py`: the dashboard's month, category and review list, read from the web address
 - `finances/web.py`: pages and access checks
 
 ## Pages
 - `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
-  `/bank` and `/load` bring payments. `/categories` only redirects, but its POST routes are in use.
+  `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
@@ -36,6 +40,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 
 ## Easy to get wrong
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
+- Always: money in − money out = balance + not counted in − not counted out. `tests/test_totals.py` checks it.
+- A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.

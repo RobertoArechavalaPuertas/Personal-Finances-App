@@ -85,16 +85,40 @@ main { padding-block: 2rem 4rem; }
 .totals dt { color: var(--on-feature-muted); font-size: .85rem; }
 /* On a phone, each card holds up to six figures and cents. */
 .totals dd { margin: .15rem 0 0; font-size: clamp(.8rem, 3.6vw, 2.25rem); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+.tools { display: grid; gap: .75rem; margin-top: 1rem; }
+.actions { display: flex; flex-wrap: wrap; align-self: start; align-items: center; gap: .5rem 1rem; }
+.actions a { display: flex; align-items: center; min-height: 2.75rem; }
+.breakdown table { width: 100%; padding: .5rem 1rem 0; border-spacing: 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.breakdown th { font-weight: 400; text-align: left; }
+.breakdown td, .breakdown [scope=col] { padding-left: .75rem; text-align: right; white-space: nowrap; }
+.breakdown [scope=col] { color: var(--muted); font-size: .85rem; }
+.breakdown th, .breakdown td { padding-block: .35rem; }
+.breakdown .result tr:first-child > * { border-top: 1px solid var(--line); padding-top: .75rem; }
+.breakdown .result tr + tr > * { font-weight: 650; }
+.breakdown p { color: var(--muted); font-size: .85rem; }
+.window { width: min(24rem, 100vw - 2rem); padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--card); color: var(--text); }
+.window::backdrop { background: color-mix(in srgb, var(--egyptian) 55%, transparent); }
+.window h2 { margin: 0 0 1rem; font-size: 1.15rem; }
+.new-category form { display: grid; gap: .5rem; }
+.new-category .buttons { margin-top: .5rem; }
+.card.new-category { padding: 1rem; }
+fieldset { display: flex; flex-wrap: wrap; column-gap: 1.5rem; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-size: .9rem; }
+fieldset label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; font-size: 1rem; }
+input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0; }
 .board { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 1.5rem; }
-.picker { align-self: start; }
-.picker summary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem .75rem .5rem 1rem; overflow-wrap: anywhere; }
-.picker[open] summary { border-bottom: 1px solid var(--line); }
+.picker, .breakdown { align-self: start; }
+.picker summary, .breakdown summary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem .75rem .5rem 1rem; overflow-wrap: anywhere; }
+.picker[open] summary, .breakdown[open] summary { border-bottom: 1px solid var(--line); }
 .picker ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); padding: .4rem; }
 .picker a { display: flex; align-items: center; min-height: 2.75rem; padding: .25rem .6rem; border-radius: .5rem; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 .picker a:hover { background: var(--hover); }
 .picker a[aria-current] { background: var(--hover); color: var(--accent); font-weight: 700; }
 /* Choosing a category lands here, with the dropdown still in view above. */
 #transactions { scroll-margin-top: 3.75rem; }
+.picker > p { padding: 0; border-top: 1px solid var(--line); }
+.picker > p a { padding-inline: 1rem; color: var(--muted); font-size: .9rem; }
+.reason { display: block; margin-top: .15rem; font-size: .9rem; font-weight: 600; }
 .picker + section h2 { margin-top: 1.5rem; }
 @media (min-width: 40rem) {
   .totals { gap: 1.5rem; }
@@ -102,6 +126,8 @@ main { padding-block: 2rem 4rem; }
 }
 @media (min-width: 64rem) {
   /* The left column is as wide as the first card. Rows: the dropdown, then the totals under it. */
+  .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
+  .breakdown { grid-column: span 2; }
   .board { grid-template: auto 1fr / repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
   #transactions { grid-area: 1 / 2 / 3 / 4; scroll-margin-top: 30rem; }
   .picker + section h2 { margin-top: 0; }
@@ -154,7 +180,7 @@ input[type=file] { width: 100%; font: inherit; font-size: .8rem; }
 select, input[type=text], button, .button, ::file-selector-button { min-height: 2.75rem; border-radius: .5rem; font: inherit; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; padding: 0 1.25rem; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; cursor: pointer; }
 button:hover, .button:hover { border-color: var(--accent-hover); background: var(--accent-hover); color: var(--on-accent-hover); }
-button.secondary, ::file-selector-button { border: 1px solid var(--stone); background: transparent; color: var(--accent); }
-button.secondary:hover, ::file-selector-button:hover { background: var(--hover); color: var(--accent); }
+button.secondary, .button.secondary, ::file-selector-button { border: 1px solid var(--stone); background: transparent; color: var(--accent); }
+button.secondary:hover, .button.secondary:hover, ::file-selector-button:hover { background: var(--hover); color: var(--accent); }
 ::file-selector-button { display: block; margin: 0 .5rem .4rem 0; padding: 0 .75rem; cursor: pointer; }
 .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }

@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -77,3 +78,64 @@ def test_without_a_key_the_page_says_how_to_add_it(tmp_path):
     page = client.get("/bank")
     assert page.status_code == 200 and "No key found." in page.text and "enablebanking.com" in page.text
     assert client.post("/bank/update").status_code == 502
+
+
+CSV = "date,description,amount,currency,account,reference\n2026-01-05,KIOSCO,-10.00,EUR,Mine,\n"
+
+
+def load(client, name="bank.csv", text=CSV):
+    return client.post("/load", files={"file": (name, text)})
+
+
+def test_with_a_bank_only_its_own_format_can_be_loaded(client, api):
+    assert "Load sample data" in client.get("/load").text
+    client.get(start(client, api))
+    page = client.get("/load").text
+    assert "would count twice" in page and "Load sample data" not in page and 'accept=".json"' in page
+    for response in (load(client), load(client, "BANK.TXT"), client.post("/load-sample")):
+        assert response.status_code == 400 and "Nothing was loaded." in response.text
+        assert "would count twice" in response.text
+    assert "KIOSCO" not in client.get("/dashboard?month=2026-01").text
+
+    export = {"accounts": [{
+        "info": {"identification_hash": "hash-1", "details": "Nómina"}, "transactions": [payment("2026-01-05")],
+    }]}
+    assert "1 new" in load(client, "export.json", json.dumps(export)).text
+    # The bank then sends the same payment: it is recognized.
+    api.payments["uid-1"] = [payment("2026-01-05")]
+    assert "0 new, 1 already there" in client.post("/bank/update").text
+
+
+def test_files_stay_blocked_while_there_are_payments_from_a_bank(client, api):
+    client.get(start(client, api))
+    client.post("/bank/disconnect", data={"bank": BANK})
+    assert load(client).status_code == 200  # no payments had come yet
+    client.post("/bank/connect", data={"bank": BANK, "anyway": "yes"})
+    client.get(f"{CALLBACK}?state={api.started['state']}&code=good-code")
+    api.payments["uid-1"] = [payment(str(date.today()))]
+    client.post("/bank/update")
+    client.post("/bank/disconnect", data={"bank": BANK})
+    assert load(client).status_code == 400
+
+
+def test_warns_before_connecting_a_bank_to_payments_from_files(client, api):
+    load(client)
+    page = client.get("/bank/new").text
+    assert "1 payment here comes from a" in page and "Mine" in page and "empty database" in page
+    # Checked in the server as well: nothing is started without saying so.
+    response = client.post("/bank/connect", data={"bank": BANK})
+    assert response.status_code == 409 and "empty database" in response.text and api.started is None
+    assert "KIOSCO" in client.get("/dashboard?month=2026-01").text  # nothing is deleted
+
+    client.post("/bank/connect", data={"bank": BANK, "anyway": "yes"})
+    page = client.get(f"{CALLBACK}?state={api.started['state']}&code=good-code").text
+    assert "Nómina" in page and "will count twice" in page
+
+
+def test_no_warning_when_the_bank_is_connected_again(client, api):
+    client.get(start(client, api))
+    api.payments["uid-1"] = [payment(str(date.today()))]
+    client.post("/bank/update")
+    client.post("/bank/disconnect", data={"bank": BANK})
+    assert "empty database" not in client.get("/bank/new").text
+    assert "Nómina" in client.get(start(client, api)).text

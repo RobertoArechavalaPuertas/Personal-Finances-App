@@ -30,6 +30,19 @@ and a password. Read [docs/SECURITY.md](docs/SECURITY.md) before doing this with
 
 Only EUR is supported. A file with any error is rejected whole.
 
+Once a bank is connected, CSV files and the sample can't be loaded: the same payment would count twice.
+
+## Start with an empty database
+
+Do this before connecting a bank if you have loaded files or the sample. Stop the app and start it with another file:
+
+```bash
+FINANCES_DB=data/bank.db .venv/bin/python -m finances
+```
+
+Use the same command from then on. Your previous data stays in `data/finances.db`, and starting without `FINANCES_DB`
+opens it again.
+
 ## Connect a bank
 
 For now only the Enable Banking **sandbox**, which has simulated banks, is allowed.
@@ -46,7 +59,7 @@ For now only the Enable Banking **sandbox**, which has simulated banks, is allow
    ```
 4. In the control panel, add some payments in EUR to the
    [Mock ASPSP](https://enablebanking.com/docs/api/sandbox/), the simulated bank.
-5. Start the app, open **Bank**, press **Connect a bank** and choose **Mock ASPSP**.
+5. Start the app with an [empty database](#start-with-an-empty-database), open **Bank**, press **Connect a bank** and choose **Mock ASPSP**.
 6. Press **Update payments** whenever you want the latest ones. They appear in the **Dashboard**.
 
 ## More

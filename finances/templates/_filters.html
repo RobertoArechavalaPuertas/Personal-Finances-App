@@ -1,0 +1,6 @@
+{# Every form of the dashboard sends its filters, so they survive the change. #}
+{% macro sent(filters) %}
+{% for name, value in filters.values.items() %}
+<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}
+{% endmacro %}

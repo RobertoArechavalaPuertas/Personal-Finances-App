@@ -1,12 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import chevron %}
+{% from "_filters.html" import sent %}
 {% block title %}Dashboard{% endblock %}
 {% set month_name = filters.month.strftime("%B") %}
-{% set month = filters.month.strftime("%Y-%m") %}
-{% macro sent_filters() %}
-<input type="hidden" name="month" value="{{ month }}">
-<input type="hidden" name="category" value="{{ filters.category.id if filters.category }}">
-{% endmacro %}
 {% block main %}
 <header class="month">
   <a href="{{ filters.previous.address }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
@@ -21,19 +17,36 @@
   <div><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
 </dl>
 
+<div class="tools">
+<div class="actions">
+  <button class="secondary" type="button" popovertarget="add-category">Add category</button>
+  {% if reasons %}<a href="{{ filters.to_review().address }}#transactions">{{ reasons | length }} to review</a>{% endif %}
+</div>
+{% include "_breakdown.html" %}
+</div>
+<div class="window new-category" id="add-category" popover role="dialog" aria-labelledby="add-category-title">
+  <h2 id="add-category-title">Add category</h2>
+  {% include "_category_form.html" %}
+</div>
+
 <div class="board">
 <details class="picker card">
   <summary><span>Category: <b>{{ filters.category.name if filters.category else "All categories" }}</b></span>{{ chevron() }}</summary>
   <ul>
-    <li><a href="{{ filters.with_category(None).address }}#transactions"{{ ' aria-current="true"' | safe if not filters.category }}>All categories</a></li>
+    <li><a href="{{ filters.with_category(None).address }}#transactions"{{ ' aria-current="true"' | safe if not filters.category and not filters.review }}>All categories</a></li>
     {% for c in categories %}
     <li><a href="{{ filters.with_category(c).address }}#transactions"{{ ' aria-current="true"' | safe if c == filters.category }}>{{ c.name }}</a></li>
     {% endfor %}
   </ul>
+  <p><a href="{{ filters.edit_categories }}">Edit categories</a></p>
 </details>
 
 <section id="transactions">
-  <h2>Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}</h2>
+  <h2>{% if filters.review %}To review{% else %}Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}{% endif %}</h2>
+  {% if filters.review and transactions %}
+  <p class="date">Choose a category for each one. Nothing changes until you do.
+  <a href="{{ filters.with_category(None).address }}#transactions">See all transactions</a></p>
+  {% endif %}
   {% if transactions %}
   <ul class="card">
     {% for t in transactions %}
@@ -43,6 +56,7 @@
           <span class="what">
             <span class="description">{{ t.description or "(no description)" }}</span>
             <span class="category">{{ t.category.name }}</span>
+            {% if filters.review %}<span class="reason">{{ reasons[t.id] | join(". ") }}</span>{% endif %}
           </span>
           <span class="when">
             <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
@@ -52,7 +66,7 @@
         </summary>
         <form method="post" action="/assign">
           <input type="hidden" name="transaction_id" value="{{ t.id }}">
-          {{ sent_filters() }}
+          {{ sent(filters) }}
           <label for="c{{ t.id }}">Move to</label>
           <select id="c{{ t.id }}" name="category_id">
             {% for category in categories %}
@@ -71,6 +85,8 @@
     </li>
     {% endfor %}
   </ul>
+  {% elif summary.transactions and filters.review %}
+  <p>Nothing to review this month. <a href="{{ filters.with_category(None).address }}#transactions">See all transactions</a></p>
   {% elif summary.transactions %}
   <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.with_category(None).address }}#transactions">See all categories</a></p>
   {% else %}
@@ -97,6 +113,4 @@
 {% endfor %}
 </div>
 </div>
-
-{% include "_categories.html" %}
 {% endblock %}

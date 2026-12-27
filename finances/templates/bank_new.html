@@ -12,12 +12,14 @@
   <button class="secondary">Finish</button>
 </form>
 {% else %}
+{% if file_payments %}{% include "_file_payments.html" %}{% endif %}
 <form class="card" method="post" action="/bank/connect">
+  {% if file_payments %}<input type="hidden" name="anyway" value="yes">{% endif %}
   <label for="bank">Bank</label>
   <select id="bank" name="bank">
     {% for name in banks %}<option>{{ name }}</option>{% endfor %}
   </select>
-  <button>Continue</button>
+  {% if file_payments %}<button class="secondary">Connect anyway</button>{% else %}<button>Continue</button>{% endif %}
 </form>
 {% endif %}
 {% endblock %}

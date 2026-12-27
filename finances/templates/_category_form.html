@@ -1,0 +1,17 @@
+{# Used in the window of the dashboard and, after a mistake, in a page of its own. #}
+<form method="post" action="/categories">
+  {{ sent(filters) }}
+  <fieldset>
+    <legend>Type</legend>
+    <label><input type="radio" name="kind" value="expense" required{{ " checked" if kind != "income" }}> Expense</label>
+    <label><input type="radio" name="kind" value="income"{{ " checked" if kind == "income" }}> Income</label>
+  </fieldset>
+  <label for="new-name">Name</label>
+  <input id="new-name" type="text" name="name" value="{{ name }}" maxlength="40" required autocomplete="off" autofocus
+    {%- if error %} aria-invalid="true" aria-describedby="problem"{% endif %}>
+  <div class="buttons">
+    <button>Save</button>
+    {% if error %}<a class="button secondary" href="{{ filters.address }}">Cancel</a>
+    {% else %}<button type="button" class="secondary" popovertarget="add-category" popovertargetaction="hide">Cancel</button>{% endif %}
+  </div>
+</form>
