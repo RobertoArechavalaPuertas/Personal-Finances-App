@@ -1,7 +1,8 @@
-"""Decide each transaction's category: your corrections, then rules, then Uncategorized.
+"""Categories the user can edit, and which one each payment belongs to.
 
-Categories are worked out when reading, never stored per transaction, so one
-correction applies to every past and future payment to that merchant.
+A payment's category is, in this order: the one chosen for that payment alone, the one
+chosen for its merchant, a built-in rule, Uncategorized. Only the user's choices are
+stored; the rest is worked out when reading, so a change applies to every payment.
 """
 
 import re
@@ -9,27 +10,33 @@ import sqlite3
 import unicodedata
 from typing import NamedTuple
 
-UNCATEGORIZED = "Uncategorized"
-TRANSFERS = "Transfers"  # between your own accounts: neither income nor expense
-INCOME_CATEGORIES = ("Salary", "Other income")
-CATEGORIES = (
-    "Food", "Eating out", "Home", "Bills", "Transport", "Health", "Shopping",
-    "Leisure", "Subscriptions", "Travel", "Cash", "Fees",
-    *INCOME_CATEGORIES, TRANSFERS, UNCATEGORIZED,
-)
+# How a category's money counts. "ignored" is for moves between your own accounts.
+KINDS = {"expense": "Expense", "income": "Income", "ignored": "Not counted"}
+UNCATEGORIZED = "uncategorized"  # the kind of the one built-in category
+MAX_NAME_LENGTH = 40
+
+
+class CategoryError(ValueError):
+    """The change is not possible; the message is shown to the user."""
+
+
+class Category(NamedTuple):
+    id: int
+    name: str
+    kind: str
 
 
 class Rule(NamedTuple):
     words: str
-    category: str
-    # A name rule ("MERCADONA") identifies one merchant, so correcting one shop corrects all.
-    # A generic rule ("FARMACIA") covers many merchants, which are corrected one by one.
+    group: str  # looked up in the rule_targets table
+    # A name rule ("MERCADONA") identifies one merchant, so choosing for one shop covers all.
+    # A generic rule ("FARMACIA") covers many merchants, which are chosen one by one.
     is_name: bool
 
 
-def _rules(category: str, names: str = "", generic: str = "") -> list[Rule]:
+def _rules(group: str, names: str = "", generic: str = "") -> list[Rule]:
     return [
-        Rule(words.strip(), category, is_name)
+        Rule(words.strip(), group, is_name)
         for text, is_name in ((names, True), (generic, False))
         for words in text.split(",")
         if words.strip()
@@ -53,44 +60,137 @@ RULES = [
     *_rules("Cash", generic="CAJERO, ATM"),
     *_rules("Fees", generic="COMISION, COMISIONES"),
     *_rules("Salary", generic="NOMINA, SALARY, PAYROLL"),
-    *_rules(TRANSFERS, generic="TRASPASO, OWN TRANSFER"),
+    *_rules("Transfers", generic="TRASPASO, OWN TRANSFER"),
 ]
 RULES.sort(key=lambda rule: len(rule.words), reverse=True)  # AMAZON PRIME before AMAZON
 
 
-def categorize(description: str, corrections: dict[str, str]) -> str:
-    merchant = merchant_of(description)
-    if merchant in corrections:
-        return corrections[merchant]
-    rule = _matching_rule(_normalize(description))
-    return rule.category if rule else UNCATEGORIZED
+class Categorizer:
+    """Everything needed to categorize payments, read once from the database."""
+
+    def __init__(self, conn: sqlite3.Connection):
+        self._categories = {c.id: c for c in all_categories(conn)}
+        self._merchants = dict(map(tuple, conn.execute("SELECT * FROM merchant_categories")))
+        self._rules = dict(map(tuple, conn.execute("SELECT * FROM rule_targets")))
+        self._uncategorized = next(
+            c for c in self._categories.values() if c.kind == UNCATEGORIZED
+        )
+
+    def category_of(self, description: str, chosen_id: int | None) -> Category:
+        rule = _matching_rule(_normalize(description))
+        category_id = (
+            chosen_id
+            or self._merchants.get(merchant_of(description))
+            or (rule and self._rules[rule.group])
+        )
+        return self._categories[category_id] if category_id else self._uncategorized
 
 
 def merchant_of(description: str) -> str:
-    """The name a correction is remembered under. Empty when the bank sent no text."""
+    """The name a choice is remembered under. Empty when the bank sent no text."""
     text = _normalize(description)
     rule = _matching_rule(text)
     return rule.words if rule and rule.is_name else text
 
 
-def load_corrections(conn: sqlite3.Connection) -> dict[str, str]:
-    return dict(conn.execute("SELECT merchant, category FROM corrections").fetchall())
+def all_categories(conn: sqlite3.Connection) -> list[Category]:
+    """In alphabetical order, with Uncategorized last."""
+    rows = [Category(*row) for row in conn.execute("SELECT id, name, kind FROM categories")]
+    return sorted(rows, key=lambda c: (c.kind == UNCATEGORIZED, _comparable(c.name)))
 
 
-def remember(conn: sqlite3.Connection, description: str, category: str) -> dict[str, str]:
-    """Save a correction for the merchant and return all corrections."""
-    merchant = merchant_of(description)
-    if category not in CATEGORIES:
-        raise ValueError(f"Unknown category: {category}")
-    if not merchant:
-        raise ValueError("This transaction has no merchant text to remember.")
+def create(conn: sqlite3.Connection, name: str, kind: str) -> None:
     with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        name = _checked(conn, name, kind)
+        conn.execute("INSERT INTO categories (name, kind) VALUES (?, ?)", (name, kind))
+
+
+def update(conn: sqlite3.Connection, category_id: int, name: str, kind: str) -> None:
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _editable(conn, category_id)
+        name = _checked(conn, name, kind, ignore_id=category_id)
+        conn.execute("UPDATE categories SET name = ?, kind = ? WHERE id = ?", (name, kind, category_id))
+
+
+def delete(conn: sqlite3.Connection, category_id: int, move_to: int) -> None:
+    """Delete a category after moving its payments, merchants and rules to another."""
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _editable(conn, category_id)
+        _get(conn, move_to)
+        if move_to == category_id:
+            raise CategoryError("Choose a different category to move the payments to.")
+        for table in ("transactions", "merchant_categories", "rule_targets"):
+            conn.execute(
+                f"UPDATE {table} SET category_id = ? WHERE category_id = ?", (move_to, category_id)
+            )
+        conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
+
+
+def assign(
+    conn: sqlite3.Connection, transaction_id: int, category_id: int, whole_merchant: bool
+) -> None:
+    """Choose the category of one payment, or of every payment to its merchant.
+
+    Payments moved one by one keep their own choice when their merchant changes.
+    """
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _get(conn, category_id)
+        row = conn.execute(
+            "SELECT description FROM transactions WHERE id = ?", (transaction_id,)
+        ).fetchone()
+        if row is None:
+            raise CategoryError("That payment does not exist.")
+        if whole_merchant:
+            merchant = merchant_of(row["description"])
+            if not merchant:
+                raise CategoryError("The bank sent no text, so there is no merchant to remember.")
+            conn.execute(
+                "INSERT INTO merchant_categories (merchant, category_id) VALUES (?, ?)"
+                " ON CONFLICT (merchant) DO UPDATE SET category_id = excluded.category_id",
+                (merchant, category_id),
+            )
         conn.execute(
-            "INSERT INTO corrections (merchant, category) VALUES (?, ?)"
-            " ON CONFLICT (merchant) DO UPDATE SET category = excluded.category",
-            (merchant, category),
+            "UPDATE transactions SET category_id = ? WHERE id = ?",
+            (None if whole_merchant else category_id, transaction_id),
         )
-    return load_corrections(conn)
+
+
+def _get(conn: sqlite3.Connection, category_id: int) -> Category:
+    row = conn.execute(
+        "SELECT id, name, kind FROM categories WHERE id = ?", (category_id,)
+    ).fetchone()
+    if row is None:
+        raise CategoryError("That category does not exist.")
+    return Category(*row)
+
+
+def _editable(conn: sqlite3.Connection, category_id: int) -> None:
+    category = _get(conn, category_id)
+    if category.kind == UNCATEGORIZED:
+        raise CategoryError(f"{category.name} is built in and can't be changed.")
+
+
+def _checked(
+    conn: sqlite3.Connection, name: str, kind: str, ignore_id: int | None = None
+) -> str:
+    """Return the tidied name, or raise if the name or kind is not valid."""
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= MAX_NAME_LENGTH:
+        raise CategoryError(f"The name must have 1 to {MAX_NAME_LENGTH} characters.")
+    if kind not in KINDS:
+        raise CategoryError("Choose how the category counts.")
+    for other in all_categories(conn):
+        if other.id != ignore_id and _comparable(other.name) == _comparable(name):
+            raise CategoryError(f"There is already a category called {other.name}.")
+    return name
+
+
+def _comparable(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
 
 
 def _matching_rule(text: str) -> Rule | None:

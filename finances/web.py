@@ -1,14 +1,14 @@
-"""The web pages: the month, and loading a file."""
+"""The web pages: the month, the categories, and loading a file."""
 
 import base64
 import binascii
 import re
 import secrets
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request, UploadFile
@@ -16,14 +16,15 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from finances import db
-from finances.categories import CATEGORIES, remember
+from finances import categories, db
+from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.importers import ImportFileError, parse
 from finances.sample import sample_csv
 from finances.summary import month_summary
 from finances.sync import store
 
 HERE = Path(__file__).parent
+OptionalText = Annotated[str, Form()]
 MAX_FILE_BYTES = 5 * 1024 * 1024
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -73,27 +74,50 @@ def create_app(db_path: str | Path, password: str | None = None) -> FastAPI:
             "previous": f"{current - timedelta(days=1):%Y-%m}",
             "next": f"{current + timedelta(days=31):%Y-%m}",
             "latest": latest and latest[:7],
-            "categories": CATEGORIES,
+            "categories": categories.all_categories(conn),
         })
 
-    @app.post("/category")
-    def correct_category(
+    @app.post("/assign")
+    def assign_category(
         conn: Conn,
         transaction_id: Annotated[int, Form()],
-        category: Annotated[str, Form()],
+        category_id: Annotated[int, Form()],
+        applies_to: Annotated[Literal["payment", "merchant"], Form()],
         month: Annotated[str, Form()] = "",
     ):
-        row = conn.execute(
-            "SELECT description FROM transactions WHERE id = ?", (transaction_id,)
-        ).fetchone()
-        if row is None:
-            return PlainTextResponse("That transaction does not exist.", 400)
         try:
-            remember(conn, row["description"], category)
-        except ValueError as error:
+            categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
+        except CategoryError as error:
             return PlainTextResponse(str(error), 400)
         shown = _parse_month(month) or date.today()
         return RedirectResponse(f"/?month={shown:%Y-%m}#t{transaction_id}", 303)
+
+    @app.get("/categories")
+    def categories_page(request: Request, conn: Conn):
+        return _categories_page(request, conn)
+
+    @app.post("/categories")
+    def create_category(
+        request: Request, conn: Conn, name: OptionalText = "", kind: OptionalText = ""
+    ):
+        return _change_categories(request, conn, lambda: categories.create(conn, name, kind))
+
+    @app.post("/categories/{category_id}")
+    def update_category(
+        request: Request, conn: Conn, category_id: int,
+        name: OptionalText = "", kind: OptionalText = "",
+    ):
+        return _change_categories(
+            request, conn, lambda: categories.update(conn, category_id, name, kind)
+        )
+
+    @app.post("/categories/{category_id}/delete")
+    def delete_category(
+        request: Request, conn: Conn, category_id: int, move_to: Annotated[int, Form()]
+    ):
+        return _change_categories(
+            request, conn, lambda: categories.delete(conn, category_id, move_to)
+        )
 
     @app.get("/load")
     def load_page(request: Request):
@@ -113,6 +137,28 @@ def create_app(db_path: str | Path, password: str | None = None) -> FastAPI:
         return _load(request, conn, "sample.csv", sample_csv(date.today()).encode())
 
     return app
+
+
+def _change_categories(request: Request, conn: sqlite3.Connection, change: Callable[[], None]):
+    try:
+        change()
+    except CategoryError as error:
+        return _categories_page(request, conn, str(error))
+    return RedirectResponse("/categories", 303)
+
+
+def _categories_page(request: Request, conn: sqlite3.Connection, error: str | None = None):
+    return templates.TemplateResponse(
+        request,
+        "categories.html",
+        {
+            "categories": categories.all_categories(conn),
+            "kinds": KINDS,
+            "uncategorized": UNCATEGORIZED,
+            "error": error,
+        },
+        status_code=400 if error else 200,
+    )
 
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):

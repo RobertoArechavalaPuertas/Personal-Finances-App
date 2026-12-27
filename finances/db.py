@@ -3,23 +3,54 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS transactions (
-    id INTEGER PRIMARY KEY,
-    account TEXT NOT NULL,
-    account_name TEXT NOT NULL,
-    booking_date TEXT NOT NULL,
-    cents INTEGER NOT NULL CHECK (cents >= 0),
-    direction TEXT NOT NULL CHECK (direction IN ('DBIT', 'CRDT')),
-    description TEXT NOT NULL,
-    reference TEXT
-);
-CREATE INDEX IF NOT EXISTS transactions_by_date ON transactions (booking_date);
-CREATE TABLE IF NOT EXISTS corrections (
-    merchant TEXT PRIMARY KEY,
-    category TEXT NOT NULL
-);
-"""
+FIRST_VERSION = [
+    """CREATE TABLE IF NOT EXISTS transactions (
+        id INTEGER PRIMARY KEY,
+        account TEXT NOT NULL,
+        account_name TEXT NOT NULL,
+        booking_date TEXT NOT NULL,
+        cents INTEGER NOT NULL CHECK (cents >= 0),
+        direction TEXT NOT NULL CHECK (direction IN ('DBIT', 'CRDT')),
+        description TEXT NOT NULL,
+        reference TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS transactions_by_date ON transactions (booking_date)",
+    "CREATE TABLE IF NOT EXISTS corrections (merchant TEXT PRIMARY KEY, category TEXT NOT NULL)",
+]
+
+EDITABLE_CATEGORIES = [
+    """CREATE TABLE categories (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('expense', 'income', 'ignored', 'uncategorized'))
+    )""",
+    """INSERT INTO categories (name, kind) VALUES
+        ('Food', 'expense'), ('Eating out', 'expense'), ('Home', 'expense'), ('Bills', 'expense'),
+        ('Transport', 'expense'), ('Health', 'expense'), ('Shopping', 'expense'),
+        ('Leisure', 'expense'), ('Subscriptions', 'expense'), ('Travel', 'expense'),
+        ('Cash', 'expense'), ('Fees', 'expense'), ('Salary', 'income'), ('Other income', 'income'),
+        ('Transfers', 'ignored'), ('Uncategorized', 'uncategorized')""",
+    # Where each group of built-in rules leads. It starts at the category of the same name
+    # and follows it when the user renames, merges or deletes that category.
+    """CREATE TABLE rule_targets (
+        rule_group TEXT PRIMARY KEY,
+        category_id INTEGER NOT NULL REFERENCES categories
+    )""",
+    """INSERT INTO rule_targets SELECT name, id FROM categories
+        WHERE name NOT IN ('Other income', 'Uncategorized')""",
+    # Set only when the user moved this one payment by hand.
+    "ALTER TABLE transactions ADD COLUMN category_id INTEGER REFERENCES categories",
+    """CREATE TABLE merchant_categories (
+        merchant TEXT PRIMARY KEY,
+        category_id INTEGER NOT NULL REFERENCES categories
+    )""",
+    """INSERT INTO merchant_categories
+        SELECT merchant, categories.id FROM corrections JOIN categories ON name = category""",
+    "DROP TABLE corrections",
+]
+
+# Only ever add to the end: PRAGMA user_version counts how many a database already has.
+MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES]
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -28,5 +59,20 @@ def connect(path: str | Path) -> sqlite3.Connection:
     # Each web request opens its own connection, but may use it from two threads.
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
+    conn.execute("PRAGMA foreign_keys = ON")
+    if _version(conn) < len(MIGRATIONS):
+        _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for migration in MIGRATIONS[_version(conn):]:  # read again: another request may have won
+            for statement in migration:
+                conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")
+
+
+def _version(conn: sqlite3.Connection) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]

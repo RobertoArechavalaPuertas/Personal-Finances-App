@@ -43,11 +43,14 @@ def main() -> None:
             assert f"0 new, {first[1]} already there" in call("/load-sample", {}), "duplicates!"
             print(f"Loaded {first[1]} sample transactions; loading again added 0.")
 
-            page = call("/")
-            transaction = re.search(r'name="transaction_id" value="(\d+)"', page)[1]
-            call("/category", {"transaction_id": transaction, "category": "Travel"})
-            assert '<span class="category">Travel</span>' in call("/"), "correction not kept"
-            print("Corrected a category and it was remembered.")
+            page = call("/categories", {"name": "Smoke test", "kind": "expense"})
+            category = re.search(r'<option value="(\d+)">Smoke test</option>', page)[1]
+            payment = re.search(r'name="transaction_id" value="(\d+)"', call("/"))[1]
+            call("/assign", {
+                "transaction_id": payment, "category_id": category, "applies_to": "payment",
+            })
+            assert '<span class="category">Smoke test</span>' in call("/"), "choice not kept"
+            print("Created a category and moved a payment to it.")
         finally:
             server.terminate()
             server.wait(10)

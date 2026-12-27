@@ -5,21 +5,24 @@ See where my money goes, from my phone, without typing expenses by hand. One use
 
 ## What it does today
 - Loads transactions from a CSV or an Enable Banking JSON file. Everything is in EUR.
-- Gives each one a category, in this order: my correction, a built-in rule, "Uncategorized".
-- Remembers a correction for the merchant, for past and future payments.
+- Lets me create, rename and delete categories from the app. Deleting one moves its payments to another I choose.
+- Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
+  merchant, a built-in rule, "Uncategorized".
+- Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, balance and totals by category.
 - Loading the same data again adds nothing.
 
 ## How money is counted
+Each category counts as an expense, as income or not at all. I can change that in the app.
 - **Transfers** between my own accounts are listed but are neither income nor expenses. Built-in rules
-  only recognize "TRASPASO" and "OWN TRANSFER"; others need one correction.
+  only recognize "TRASPASO" and "OWN TRANSFER"; others need to be moved once.
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
 - **Pending** payments are skipped until the bank books them.
 
 ## What counts as the same merchant
 Case, accents, and shop or receipt numbers are ignored. For known names (Mercadona), all shops are one
-merchant. For others, the rest of the text must match, so the same shop in two cities may need two corrections.
+merchant. For others, the rest of the text must match, so the same shop in two cities may need moving twice.
 
 ## What counts as the same transaction
 Same account, amount and direction, plus either:
@@ -32,7 +35,9 @@ Known limit: if two identical payments on one day come in separate files, each h
 unless both the reference and the text differ.
 
 ## Not yet
-- Connecting to a real bank or the live Enable Banking sandbox
+- Connecting to Kutxabank, my bank, or to the live Enable Banking sandbox. Enable Banking
+  [lists Kutxabank](https://enablebanking.com/docs/markets/es/): access is approved in the Kutxabank app.
+- The final visual design, which the owner is preparing
 - Notifications
 - Use away from home
-- Other currencies, budgets, editing single transactions
+- Other currencies, budgets, editing a payment's date, amount or text

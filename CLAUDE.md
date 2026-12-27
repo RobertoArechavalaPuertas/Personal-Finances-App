@@ -8,6 +8,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Never ask for a key in chat. Never deploy or expose anything publicly without asking.
 - Bank access is read-only: no payment code.
 - The owner is a data engineer: explain key decisions in plain language and ask about architecture changes.
+- The owner is designing the look. Work on behavior and keep pages plain unless asked.
 
 ## Commands
 - Setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`
@@ -17,7 +18,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 ## Where things are
 - `finances/importers.py`: files to `Transaction`
 - `finances/sync.py`: storing without duplicates
-- `finances/categories.py`: rules and remembered corrections
+- `finances/categories.py`: built-in rules, the user's categories and choices
+- `finances/db.py`: tables and migrations
 - `finances/summary.py`: month totals
 - `finances/web.py`: pages and access checks
 
@@ -25,4 +27,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.
-- Categories are worked out when reading and never stored per transaction.
+- Only the user's own choices are stored (`merchant_categories`, `transactions.category_id`). Never save a
+  category worked out from a rule.
+- Category names belong to the user and can change. In code, use ids and kinds, never names.
+- The owner has a database with data. Change tables only by adding a migration at the end of `MIGRATIONS`.

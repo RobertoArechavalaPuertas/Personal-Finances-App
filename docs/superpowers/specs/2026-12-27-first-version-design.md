@@ -17,4 +17,6 @@ Approved by the owner on 2026-12-27. Behavior is described in [PRODUCT.md](../..
   [Enable Banking's guide](https://enablebanking.com/blog/2024/10/29/how-to-sync-account-transactions-from-open-banking-apis-without-unique-transaction-ids).
 - **Unclear cases stay separate.** If both reference and text differ, the payment is stored as new: a visible
   duplicate is better than a silently lost payment.
-- **Categories are computed when reading,** so a correction needs no update of old rows.
+- **Categories are computed when reading,** so a choice for a merchant needs no update of old rows.
+- **Categories are data, not code** (added after the owner tried the first version). Built-in rules point to
+  a category by id, so they follow it when it is renamed, or merged into another on deletion.

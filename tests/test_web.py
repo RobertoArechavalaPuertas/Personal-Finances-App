@@ -20,6 +20,23 @@ def load(client, text, name="bank.csv"):
     return client.post("/load", files={"file": (name, text)})
 
 
+def category_id(client, name):
+    page = client.get("/categories").text
+    return re.search(rf'<option value="(\d+)">{name}</option>', page)[1]
+
+
+def assign(client, transaction_id, category, applies_to):
+    response = client.post("/assign", data={
+        "transaction_id": transaction_id, "category_id": category_id(client, category),
+        "applies_to": applies_to, "month": "2026-01",
+    })
+    assert response.status_code == 200
+
+
+def shown_categories(client):
+    return re.findall(r'<span class="category">(.*?)</span>', client.get("/?month=2026-01").text)
+
+
 def test_load_twice_correct_and_see_the_month(client):
     data = HEADER + (
         "2026-01-05,TALLER SOL 1,-12.30,EUR,Main,r1\n"
@@ -34,9 +51,10 @@ def test_load_twice_correct_and_see_the_month(client):
     assert "€1,500.00" in page and "€20.00" in page and "€1,480.00" in page
 
     ids = re.findall(r'name="transaction_id" value="(\d+)"', page)
-    client.post("/category", data={"transaction_id": ids[-1], "category": "Transport", "month": "2026-01"})
-    page = client.get("/?month=2026-01").text
-    assert page.count('<span class="category">Transport</span>') == 2
+    assign(client, ids[-1], "Transport", "merchant")
+    assert shown_categories(client).count("Transport") == 2
+    assign(client, ids[-1], "Home", "payment")
+    assert sorted(shown_categories(client)) == ["Home", "Salary", "Transport"]
 
 
 def test_opens_on_the_current_month_and_sample_has_no_duplicates(client):
@@ -77,10 +95,30 @@ def test_odd_month_falls_back_to_the_current_one(client, month):
     assert response.status_code == 200 and date.today().strftime("%B %Y") in response.text
 
 
-def test_bad_corrections_are_refused(client):
+def test_bad_choices_are_refused(client):
     load(client, HEADER + "2026-01-05,SHOP,-1.00,EUR,Main,\n")
-    for data in ({"transaction_id": 999, "category": "Food"}, {"transaction_id": 1, "category": "Nope"}):
-        assert client.post("/category", data=data).status_code == 400
+    good = {"transaction_id": 1, "category_id": category_id(client, "Food"), "applies_to": "payment"}
+    for bad in ({"transaction_id": 999}, {"category_id": 999}):
+        assert client.post("/assign", data=good | bad).status_code == 400
+    assert client.post("/assign", data=good | {"applies_to": "nope"}).status_code == 422
+    assert client.post("/assign", data=good).status_code == 200
+
+
+def test_create_edit_and_delete_a_category(client):
+    page = client.post("/categories", data={"name": "Escapadas", "kind": "expense"}).text
+    assert "Escapadas" in page
+    mine = category_id(client, "Escapadas")
+    page = client.post(f"/categories/{mine}", data={"name": "Viajes & <b>", "kind": "expense"}).text
+    assert "Viajes &amp; &lt;b&gt;" in page and "Escapadas" not in page
+    page = client.post(f"/categories/{mine}/delete", data={"move_to": category_id(client, "Travel")}).text
+    assert "Viajes" not in page
+
+
+def test_category_problems_are_explained(client):
+    response = client.post("/categories", data={"name": "food", "kind": "expense"})
+    assert response.status_code == 400 and "already" in response.text
+    assert client.post("/categories", data={"name": "", "kind": "expense"}).status_code == 400
+    assert client.post("/categories/999/delete", data={"move_to": 1}).status_code == 400
 
 
 def test_other_websites_cannot_send_changes(client):

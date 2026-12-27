@@ -1,6 +1,29 @@
 import pytest
 
-from finances.categories import CATEGORIES, RULES, categorize, merchant_of, remember
+from finances import categories
+from finances.categories import RULES, Categorizer, CategoryError, merchant_of
+from finances.importers import Transaction
+from finances.sync import store
+
+
+def add(conn, *descriptions):
+    """Store one payment per description and return their ids."""
+    start = conn.execute("SELECT count(*) FROM transactions").fetchone()[0]
+    store(conn, [
+        Transaction("main", "Main", "2026-01-05", start + n, "DBIT", text)
+        for n, text in enumerate(descriptions, start=1)
+    ])
+    ids = [row[0] for row in conn.execute("SELECT id FROM transactions ORDER BY id")]
+    return ids[start:]
+
+
+def category_of(conn, transaction_id):
+    row = conn.execute("SELECT * FROM transactions WHERE id = ?", (transaction_id,)).fetchone()
+    return Categorizer(conn).category_of(row["description"], row["category_id"]).name
+
+
+def by_name(conn, name):
+    return next(c.id for c in categories.all_categories(conn) if c.name == name)
 
 
 @pytest.mark.parametrize(
@@ -10,22 +33,20 @@ from finances.categories import CATEGORIES, RULES, categorize, merchant_of, reme
         ("Farmacia Núñez", "Health"),
         ("NOMINA ACME SL", "Salary"),
         ("TRASPASO A CUENTA AHORRO", "Transfers"),
+        ("AMAZON PRIME", "Subscriptions"),  # the longer rule wins
+        ("AMAZON MARKETPLACE", "Shopping"),
         ("LIDLER BOOKS", "Uncategorized"),  # a rule matches whole words only
         ("SOMETHING NEW", "Uncategorized"),
         ("", "Uncategorized"),
     ],
 )
-def test_rules(text, category):
-    assert categorize(text, {}) == category
+def test_rules(conn, text, category):
+    assert category_of(conn, *add(conn, text)) == category
 
 
-def test_longer_rule_wins():
-    assert categorize("AMAZON PRIME", {}) == "Subscriptions"
-    assert categorize("AMAZON MARKETPLACE", {}) == "Shopping"
-
-
-def test_every_rule_uses_a_known_category():
-    assert {rule.category for rule in RULES} <= set(CATEGORIES)
+def test_every_rule_leads_to_a_category(conn):
+    targets = {row[0] for row in conn.execute("SELECT rule_group FROM rule_targets")}
+    assert {rule.group for rule in RULES} == targets
 
 
 def test_merchant_ignores_shop_numbers_accents_and_case():
@@ -37,22 +58,113 @@ def test_people_paid_the_same_way_are_different_merchants():
     assert merchant_of("BIZUM ANA") != merchant_of("BIZUM LUIS")
 
 
-def test_correction_is_remembered_for_the_merchant(conn):
-    corrections = remember(conn, "TALLER SOL 12", "Food")
-    assert categorize("TALLER SOL 99", corrections) == "Food"
-    assert categorize("TALLER LUNA", corrections) == "Uncategorized"
+def test_whole_merchant_applies_to_past_and_future_payments(conn):
+    first, second, other = add(conn, "TALLER SOL 1", "TALLER SOL 2", "TALLER LUNA")
+    categories.assign(conn, second, by_name(conn, "Transport"), whole_merchant=True)
+    [later] = add(conn, "TALLER SOL 3")
+    assert [category_of(conn, i) for i in (first, second, later)] == ["Transport"] * 3
+    assert category_of(conn, other) == "Uncategorized"
 
 
-def test_correction_beats_the_rule_and_can_change(conn):
-    remember(conn, "MERCADONA 1", "Home")
-    assert categorize("MERCADONA 2", remember(conn, "MERCADONA 3", "Shopping")) == "Shopping"
+def test_moving_one_payment_leaves_the_others(conn):
+    first, second = add(conn, "MERCADONA 1", "MERCADONA 2")
+    categories.assign(conn, first, by_name(conn, "Home"), whole_merchant=False)
+    assert [category_of(conn, i) for i in (first, second)] == ["Home", "Food"]
 
 
-def test_correction_can_go_back_to_uncategorized(conn):
-    assert categorize("MERCADONA", remember(conn, "MERCADONA", "Uncategorized")) == "Uncategorized"
+def test_a_single_choice_survives_a_later_merchant_choice(conn):
+    first, second = add(conn, "MERCADONA 1", "MERCADONA 2")
+    categories.assign(conn, first, by_name(conn, "Home"), whole_merchant=False)
+    categories.assign(conn, second, by_name(conn, "Shopping"), whole_merchant=True)
+    assert [category_of(conn, i) for i in (first, second)] == ["Home", "Shopping"]
 
 
-@pytest.mark.parametrize("text, category", [("MERCADONA", "Nope"), ("", "Food")])
-def test_bad_corrections_are_refused(conn, text, category):
-    with pytest.raises(ValueError):
-        remember(conn, text, category)
+def test_merchant_choice_replaces_that_payments_single_choice(conn):
+    [payment] = add(conn, "MERCADONA 1")
+    categories.assign(conn, payment, by_name(conn, "Home"), whole_merchant=False)
+    categories.assign(conn, payment, by_name(conn, "Shopping"), whole_merchant=True)
+    assert category_of(conn, payment) == "Shopping"
+
+
+def test_loading_again_keeps_a_single_choice(conn):
+    [payment] = add(conn, "MERCADONA 1")
+    categories.assign(conn, payment, by_name(conn, "Home"), whole_merchant=False)
+    store(conn, [Transaction("main", "Main", "2026-01-05", 1, "DBIT", "MERCADONA 1", "new ref")])
+    assert category_of(conn, payment) == "Home"
+
+
+def test_payment_without_text_can_only_be_moved_alone(conn):
+    [payment] = add(conn, "")
+    with pytest.raises(CategoryError):
+        categories.assign(conn, payment, by_name(conn, "Food"), whole_merchant=True)
+    categories.assign(conn, payment, by_name(conn, "Food"), whole_merchant=False)
+    assert category_of(conn, payment) == "Food"
+
+
+def test_unknown_payment_or_category(conn):
+    [payment] = add(conn, "SHOP")
+    for transaction_id, category_id in ((999, by_name(conn, "Food")), (payment, 999)):
+        for whole_merchant in (True, False):
+            with pytest.raises(CategoryError):
+                categories.assign(conn, transaction_id, category_id, whole_merchant)
+
+
+def test_create_and_use_my_own_category(conn):
+    categories.create(conn, "  Escapadas   Donosti ", "expense")
+    [payment] = add(conn, "HOTEL X")
+    categories.assign(conn, payment, by_name(conn, "Escapadas Donosti"), whole_merchant=True)
+    assert category_of(conn, payment) == "Escapadas Donosti"
+
+
+@pytest.mark.parametrize(
+    "name, kind",
+    [("", "expense"), ("  ", "expense"), ("x" * 41, "expense"), ("fOOd", "expense"),
+     ("New", "nope"), ("New", "uncategorized")],
+)
+def test_bad_categories_are_refused(conn, name, kind):
+    with pytest.raises(CategoryError):
+        categories.create(conn, name, kind)
+    with pytest.raises(CategoryError):
+        categories.update(conn, by_name(conn, "Home"), name, kind)
+
+
+def test_accented_names_are_compared_ignoring_case(conn):
+    categories.create(conn, "Ocio Único", "expense")
+    with pytest.raises(CategoryError):
+        categories.create(conn, "OCIO ÚNICO", "expense")
+
+
+def test_renaming_keeps_rules_and_choices(conn):
+    ruled, chosen = add(conn, "MERCADONA", "KIOSCO")
+    food = by_name(conn, "Food")
+    categories.assign(conn, chosen, food, whole_merchant=True)
+    categories.update(conn, food, "Supermercado", "expense")
+    assert [category_of(conn, i) for i in (ruled, chosen)] == ["Supermercado"] * 2
+    categories.update(conn, food, "SUPERMERCADO", "expense")  # changing only the case is fine
+
+
+def test_deleting_moves_everything_to_the_chosen_category(conn):
+    ruled, merchant, single = add(conn, "MERCADONA", "KIOSCO", "ZARA")
+    food, home = by_name(conn, "Food"), by_name(conn, "Home")
+    categories.assign(conn, merchant, food, whole_merchant=True)
+    categories.assign(conn, single, food, whole_merchant=False)
+    categories.delete(conn, food, move_to=home)
+    assert [category_of(conn, i) for i in (ruled, merchant, single)] == ["Home"] * 3
+    assert "Food" not in [c.name for c in categories.all_categories(conn)]
+
+
+def test_uncategorized_cannot_be_changed_or_deleted(conn):
+    uncategorized, food = by_name(conn, "Uncategorized"), by_name(conn, "Food")
+    with pytest.raises(CategoryError):
+        categories.update(conn, uncategorized, "Other", "expense")
+    with pytest.raises(CategoryError):
+        categories.delete(conn, uncategorized, move_to=food)
+
+
+def test_delete_needs_another_existing_category(conn):
+    food = by_name(conn, "Food")
+    for target in (food, 999):
+        with pytest.raises(CategoryError):
+            categories.delete(conn, food, move_to=target)
+    with pytest.raises(CategoryError):
+        categories.delete(conn, 999, move_to=food)

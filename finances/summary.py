@@ -4,9 +4,7 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass
 
-from finances.categories import (
-    INCOME_CATEGORIES, TRANSFERS, UNCATEGORIZED, categorize, load_corrections, merchant_of,
-)
+from finances.categories import UNCATEGORIZED, Categorizer, Category, merchant_of
 
 
 @dataclass(frozen=True)
@@ -16,8 +14,8 @@ class MonthTransaction:
     account_name: str
     description: str
     signed_cents: int
-    category: str
-    can_correct: bool
+    category: Category
+    has_merchant: bool
 
 
 @dataclass(frozen=True)
@@ -41,7 +39,7 @@ class MonthSummary:
 
 def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     """Summarize a month written as YYYY-MM."""
-    corrections = load_corrections(conn)
+    categorizer = Categorizer(conn)
     rows = conn.execute(
         "SELECT * FROM transactions WHERE substr(booking_date, 1, 7) = ?"
         " ORDER BY booking_date DESC, id DESC",
@@ -50,11 +48,11 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     income, expenses, transactions = Counter(), Counter(), []
     for row in rows:
         signed = row["cents"] if row["direction"] == "CRDT" else -row["cents"]
-        category = categorize(row["description"], corrections)
-        if category in INCOME_CATEGORIES or (category == UNCATEGORIZED and signed > 0):
-            income[category] += signed
-        elif category != TRANSFERS:
-            expenses[category] -= signed  # so a refund lowers its category
+        category = categorizer.category_of(row["description"], row["category_id"])
+        if category.kind == "income" or (category.kind == UNCATEGORIZED and signed > 0):
+            income[category.name] += signed
+        elif category.kind != "ignored":
+            expenses[category.name] -= signed  # so a refund lowers its category
         transactions.append(MonthTransaction(
             row["id"], row["booking_date"], row["account_name"], row["description"],
             signed, category, bool(merchant_of(row["description"])),

@@ -44,30 +44,29 @@
         <summary class="row">
           <span class="what">
             <span class="description">{{ t.description or "(no description)" }}</span>
-            <span class="category">{{ t.category }}</span>
+            <span class="category">{{ t.category.name }}</span>
           </span>
           <span class="when">
             <span class="amount{{ ' in' if t.signed_cents > 0 }}">{{ t.signed_cents | money }}</span>
             <span class="date">{{ t.booking_date[8:] | int }} {{ title.split()[0][:3] }}</span>
           </span>
         </summary>
-        {% if t.can_correct %}
-        <form method="post" action="/category">
+        <form method="post" action="/assign">
           <input type="hidden" name="transaction_id" value="{{ t.id }}">
           <input type="hidden" name="month" value="{{ month }}">
-          <label for="c{{ t.id }}">Category for every payment to this merchant</label>
-          <div class="pick">
-            <select id="c{{ t.id }}" name="category">
-              {% for category in categories %}
-              <option{{ " selected" if category == t.category }}>{{ category }}</option>
-              {% endfor %}
-            </select>
-            <button>Save</button>
+          <label for="c{{ t.id }}">Move to</label>
+          <select id="c{{ t.id }}" name="category_id">
+            {% for category in categories %}
+            <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
+            {% endfor %}
+          </select>
+          <div class="buttons">
+            {% if t.has_merchant %}
+            <button name="applies_to" value="merchant">All from this merchant</button>
+            {% endif %}
+            <button class="secondary" name="applies_to" value="payment">Only this one</button>
           </div>
         </form>
-        {% else %}
-        <p>The bank sent no text, so there is no merchant to remember.</p>
-        {% endif %}
         <p class="date">{{ t.account_name }}</p>
       </details>
     </li>
