@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f4f5f3, #141614);
+  --card: light-dark(#ffffff, #1f221f);
+  --text: light-dark(#1c1f1c, #eceeeb);
+  --muted: light-dark(#5d645d, #a3aaa2);
+  --line: light-dark(#e2e5e0, #343934);
+  --accent: light-dark(#1d6b45, #7fd0a5);
+  --on-accent: light-dark(#ffffff, #10241a);
+  --error: light-dark(#a3261c, #ff9d92);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+nav, main { max-width: 40rem; margin: 0 auto; padding: 0 1rem; }
+nav { display: flex; gap: 1.5rem; }
+nav a { padding: .8rem 0; }
+main { padding-bottom: 3rem; }
+a { color: var(--accent); }
+h1 { font-size: 1.35rem; margin: .5rem 0; }
+h2 { font-size: 1rem; margin: 1.75rem 0 .5rem; }
+ul { list-style: none; margin: 0; padding: 0; }
+.month { display: flex; justify-content: space-between; align-items: center; }
+.month a { min-width: 2.75rem; padding: .25rem; font-size: 1.75rem; line-height: 1.25; text-align: center; text-decoration: none; }
+.totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .75rem; margin: .5rem 0; }
+.totals dt { color: var(--muted); font-size: .85rem; }
+.totals dd { margin: 0; font-size: 1.15rem; font-weight: 650; }
+.totals dd, .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.in { color: var(--accent); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; }
+.card li + li { border-top: 1px solid var(--line); }
+.row { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem .9rem; }
+.what { min-width: 0; }
+.description { display: block; overflow-wrap: anywhere; }
+.category, .date { color: var(--muted); font-size: .85rem; }
+.when { text-align: right; }
+.when .date { display: block; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details > form, details > p { margin: 0; padding: 0 .9rem .8rem; }
+.pick { display: flex; gap: .5rem; margin-top: .3rem; }
+label { font-size: .9rem; }
+select, button { min-height: 2.75rem; border-radius: .5rem; font: inherit; }
+select { flex: 1; min-width: 0; padding: 0 .5rem; background: var(--page); color: var(--text); border: 1px solid var(--line); }
+button { padding: 0 1.1rem; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+button.secondary { background: transparent; color: var(--accent); }
+form.card { display: grid; gap: .75rem; justify-items: start; padding: 1rem; margin: 1rem 0; }
+form.card p { margin: 0; }
+input[type=file] { max-width: 100%; font: inherit; }
+.message { padding: .8rem 1rem; border: 1px solid var(--accent); border-radius: .75rem; }
+.message.error { border-color: var(--error); color: var(--error); }

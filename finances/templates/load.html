@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Load data{% endblock %}
+{% block main %}
+<h1>Load data</h1>
+{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+{% if result %}
+<p class="message" role="status">
+  {{ result.added }} new, {{ result.already_there }} already there{% if pending %}, {{ pending }} pending skipped{% endif %}.
+  <a href="/">See this month</a>
+</p>
+{% endif %}
+<form class="card" method="post" action="/load" enctype="multipart/form-data">
+  <label for="file">CSV or Enable Banking JSON file</label>
+  <input id="file" type="file" name="file" accept=".csv,.json" required>
+  <button>Load file</button>
+</form>
+<form class="card" method="post" action="/load-sample">
+  <p>Fake data to try the app: last month and this month.</p>
+  <button class="secondary">Load sample data</button>
+</form>
+<p class="date">Loading the same data again never creates duplicates.</p>
+{% endblock %}

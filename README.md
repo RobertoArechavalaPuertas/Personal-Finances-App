@@ -1,2 +1,37 @@
 # Personal-Finances-App
-This repository will be used to build an application to manage all my personal finances every time I spend or earn any income.
+
+A personal app to see my income and expenses from my phone, sorted into categories.
+For now it uses fake data only.
+
+## Start
+
+Needs Python 3.11 or newer.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m finances
+```
+
+On Windows, use `.venv\Scripts\` instead of `.venv/bin/`.
+
+Open http://localhost:8000, go to **Load data** and press **Load sample data**.
+
+To use it from a phone on the same Wi-Fi, start it with `--phone`. It prints the address
+and a password. Read [docs/SECURITY.md](docs/SECURITY.md) before doing this with real data.
+
+## Load a file
+
+- **CSV** with the columns `date,description,amount,currency,account,reference`.
+  Dates look like `2026-01-31`; amounts like `-12.30`, negative when you paid. `reference` can be empty.
+  To see an example, run `.venv/bin/python -m finances.sample`.
+- **JSON** in the format of
+  [Enable Banking's sample data](https://enablebanking.com/docs/api/sandbox/).
+
+Only EUR is supported. A file with any error is rejected whole.
+
+## More
+
+- [docs/PRODUCT.md](docs/PRODUCT.md): what the app does and why
+- [docs/SECURITY.md](docs/SECURITY.md): rules for data and keys
+- [Design](docs/superpowers/specs/2026-12-27-first-version-design.md): decisions behind this version

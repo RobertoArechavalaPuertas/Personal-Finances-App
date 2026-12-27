@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<header class="month">
+  <a href="/?month={{ previous }}" aria-label="Previous month">‹</a>
+  <h1>{{ title }}</h1>
+  <a href="/?month={{ next }}" aria-label="Next month">›</a>
+</header>
+
+<dl class="totals">
+  <div><dt>Income</dt><dd class="in">{{ summary.income | money }}</dd></div>
+  <div><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
+  <div><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
+</dl>
+
+{% if not summary.transactions %}
+<p class="empty">
+  No transactions this month.
+  {% if latest and latest != month %}<a href="/?month={{ latest }}">Go to the latest month with data</a>
+  {% else %}<a href="/load">Load data</a>{% endif %}
+</p>
+{% endif %}
+
+{% for heading, totals in [("Expenses by category", summary.expenses_by_category), ("Income by category", summary.income_by_category)] %}
+{% if totals %}
+<section>
+  <h2>{{ heading }}</h2>
+  <ul class="card">
+    {% for category, cents in totals %}
+    <li class="row"><span>{{ category }}</span><span class="amount">{{ cents | money }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endfor %}
+
+{% if summary.transactions %}
+<section>
+  <h2>Transactions</h2>
+  <ul class="card">
+    {% for t in summary.transactions %}
+    <li class="transaction" id="t{{ t.id }}">
+      <details>
+        <summary class="row">
+          <span class="what">
+            <span class="description">{{ t.description or "(no description)" }}</span>
+            <span class="category">{{ t.category }}</span>
+          </span>
+          <span class="when">
+            <span class="amount{{ ' in' if t.signed_cents > 0 }}">{{ t.signed_cents | money }}</span>
+            <span class="date">{{ t.booking_date[8:] | int }} {{ title.split()[0][:3] }}</span>
+          </span>
+        </summary>
+        {% if t.can_correct %}
+        <form method="post" action="/category">
+          <input type="hidden" name="transaction_id" value="{{ t.id }}">
+          <input type="hidden" name="month" value="{{ month }}">
+          <label for="c{{ t.id }}">Category for every payment to this merchant</label>
+          <div class="pick">
+            <select id="c{{ t.id }}" name="category">
+              {% for category in categories %}
+              <option{{ " selected" if category == t.category }}>{{ category }}</option>
+              {% endfor %}
+            </select>
+            <button>Save</button>
+          </div>
+        </form>
+        {% else %}
+        <p>The bank sent no text, so there is no merchant to remember.</p>
+        {% endif %}
+        <p class="date">{{ t.account_name }}</p>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

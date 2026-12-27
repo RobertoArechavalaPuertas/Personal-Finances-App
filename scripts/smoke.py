@@ -1,0 +1,70 @@
+"""Start the real app with an empty temporary database and use it once.
+
+Checks what the unit tests can't: that the server starts, serves its files and
+keeps data between requests. Fails with an error if anything is wrong.
+"""
+
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def main() -> None:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    base = f"http://localhost:{port}"
+
+    def call(path: str, form: dict | None = None) -> str:
+        data = None if form is None else urllib.parse.urlencode(form).encode()
+        with urllib.request.urlopen(base + path, data, timeout=5) as response:
+            return response.read().decode()
+
+    with tempfile.TemporaryDirectory() as folder:
+        server = subprocess.Popen(
+            [sys.executable, "-m", "finances", "--port", str(port)],
+            cwd=ROOT, env=os.environ | {"FINANCES_DB": f"{folder}/smoke.db"},
+        )
+        try:
+            wait_until_up(server, base)
+            assert "color-scheme" in call("/static/style.css")
+            first = re.search(r"(\d+) new, 0 already there", call("/load-sample", {}))
+            assert first and int(first[1]) > 0, "first load added nothing"
+            assert f"0 new, {first[1]} already there" in call("/load-sample", {}), "duplicates!"
+            print(f"Loaded {first[1]} sample transactions; loading again added 0.")
+
+            page = call("/")
+            transaction = re.search(r'name="transaction_id" value="(\d+)"', page)[1]
+            call("/category", {"transaction_id": transaction, "category": "Travel"})
+            assert '<span class="category">Travel</span>' in call("/"), "correction not kept"
+            print("Corrected a category and it was remembered.")
+        finally:
+            server.terminate()
+            server.wait(10)
+    print("Smoke check passed.")
+
+
+def wait_until_up(server: subprocess.Popen, base: str) -> None:
+    for _ in range(100):
+        if server.poll() is not None:
+            sys.exit("The server stopped while starting.")
+        try:
+            urllib.request.urlopen(base, timeout=1).close()
+            return
+        except urllib.error.URLError:
+            time.sleep(0.1)
+    sys.exit("The server did not start in 10 seconds.")
+
+
+if __name__ == "__main__":
+    main()
