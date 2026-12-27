@@ -9,36 +9,13 @@
 <input type="hidden" name="sort" value="{{ filters.sort }}">
 {% endmacro %}
 {% block main %}
-<div class="bar">
+<div class="board">
 <header class="month">
   <a href="{{ filters.previous.address }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
   <h1>{{ month_name }} <span class="light">{{ filters.month.year }}</span></h1>
   <a href="{{ filters.next.address }}" aria-label="Next month">{{ chevron() }}</a>
 </header>
-<form class="filters" method="get" action="/dashboard">
-  <input type="hidden" name="month" value="{{ month }}">
-  <div>
-    <label for="filter-category">Category</label>
-    <select id="filter-category" name="category">
-      <option value=""{{ " selected" if not filters.category }}>All categories</option>
-      {% for c in categories %}
-      <option value="{{ c.id }}"{{ " selected" if c == filters.category }}>{{ c.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label for="filter-sort">Order</label>
-    <select id="filter-sort" name="sort">
-      {% for value, label in sorts.items() %}
-      <option value="{{ value }}"{{ " selected" if value == filters.sort }}>{{ label }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <button class="secondary">Apply</button>
-</form>
-</div>
 
-<div class="board">
 <div class="overview">
 
 <section class="totals">
@@ -63,6 +40,31 @@
 {% endif %}
 {% endfor %}
 </div>
+
+<form class="filters" id="filters" method="get" action="/dashboard#filters">
+  <input type="hidden" name="month" value="{{ month }}">
+  <div>
+    <label for="filter-category">Category</label>
+    <select id="filter-category" name="category">
+      <option value=""{{ " selected" if not filters.category }}>All categories</option>
+      {% for c in categories %}
+      <option value="{{ c.id }}"{{ " selected" if c == filters.category }}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="filter-sort">Order</label>
+    <select id="filter-sort" name="sort">
+      {% for value, label in sorts.items() %}
+      <option value="{{ value }}"{{ " selected" if value == filters.sort }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="buttons">
+    <button class="secondary">Apply</button>
+    {% if filters != filters.removed %}<a href="{{ filters.removed.address }}#filters">Remove filters</a>{% endif %}
+  </div>
+</form>
 
 <section id="transactions">
   <h2>Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}</h2>
@@ -104,7 +106,7 @@
     {% endfor %}
   </ul>
   {% elif summary.transactions %}
-  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.removed.address }}">Remove filters</a></p>
+  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.removed.address }}#filters">Remove filters</a></p>
   {% else %}
   <p>
     No transactions this month.

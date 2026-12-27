@@ -17,7 +17,8 @@ See where my money goes, from my phone, without typing expenses by hand. One use
 
 ## Pages
 - **Home**: the landing. It shows no financial data.
-- **Dashboard**: filters, the month's totals, totals by category, transactions and categories.
+- **Dashboard**: the month's totals, totals by category, filters, transactions and categories.
+  On wide screens the filters are at the top, beside the month.
   The totals always cover the whole month; the category filter and the order only change the transactions.
   "Highest expense first" lists all money that went out by amount, transfers included, and then money that came in.
 - **Bank**: connect, update and disconnect a bank.

@@ -95,10 +95,11 @@ def test_old_addresses(client):
 def test_dashboard_has_everything_in_order(client):
     page = dashboard(client)
     places = [page.index(text) for text in (
-        '<form class="filters"', "All of January 2026", "Expenses by category", 'id="transactions"',
-        'id="categories"',
+        "January <span", "All of January 2026", "Expenses by category", '<form class="filters"',
+        'id="transactions"', 'id="categories"',
     )]
     assert places == sorted(places)
+    assert page.count('<form class="filters"') == 1
     assert "Track +" not in page
     assert shown(page) == NEWEST
 
@@ -118,7 +119,7 @@ def test_filter_follows_a_renamed_category(client):
 
 def test_totals_always_cover_the_whole_month(client):
     def totals(page):
-        return page[page.index("All of January 2026"):page.index('id="transactions"')]
+        return page[page.index("All of January 2026"):page.index('<form class="filters"')]
 
     filtered = dashboard(client, category=category_id(client, "Food"), sort="expense")
     assert totals(filtered) == totals(dashboard(client))
@@ -158,6 +159,23 @@ def test_changing_month_keeps_the_filters(client):
     assert link(dashboard(client), "Next month") == "/dashboard?month=2026-02"
 
 
+def test_apply_returns_to_the_filters_and_the_list(client):
+    form = re.search(r'<form class="filters".*?>', dashboard(client))[0]
+    assert 'id="filters"' in form and 'method="get"' in form and 'action="/dashboard#filters"' in form
+
+
+def test_filters_can_be_removed_only_when_there_are_any(client):
+    def link_in_form(**filters):
+        form = re.search(r'<form class="filters".*?</form>', dashboard(client, **filters), re.S)[0]
+        return re.findall(r'<a href="([^"]*)">Remove filters</a>', form)
+
+    food = category_id(client, "Food")
+    for active in ({"category": food}, {"sort": "expense"}, {"category": food, "sort": "expense"}):
+        assert link_in_form(**active) == ["/dashboard?month=2026-01#filters"]
+    for none in ({}, {"sort": "newest"}, {"category": "999", "sort": "nope"}):
+        assert link_in_form(**none) == []
+
+
 def test_moving_a_payment_keeps_the_filters(client):
     food, home = category_id(client, "Food"), category_id(client, "Home")
     page = dashboard(client, category=food, sort="expense")
@@ -186,7 +204,7 @@ def test_moving_a_payment_keeps_the_filters(client):
 def test_nothing_found_offers_to_remove_the_filters(client):
     page = dashboard(client, category=category_id(client, "Travel"), sort="expense")
     assert shown(page) == []
-    assert '<a href="/dashboard?month=2026-01">Remove filters</a>' in page
+    assert '. <a href="/dashboard?month=2026-01#filters">Remove filters</a>' in page
     assert "Remove filters" not in dashboard(client, month="2024-01")
     assert '<a href="/dashboard?month=2026-01">Go to the latest month with data</a>' in (
         dashboard(client, month="2024-01")
