@@ -79,6 +79,11 @@ def test_navigation_is_on_every_page(client, path, current):
     nav = re.search(r"<nav.*?</nav>", page, re.S)[0]
     assert re.findall(r'href="([^"]+)"', nav) == ["/", "/dashboard", "/bank", "/load"]
     assert current_page(page) == [current]
+    # The same menu everywhere: only the mark of the current page changes.
+    home_nav = re.search(r"<nav.*?</nav>", client.get("/").text, re.S)[0]
+    mark = ' aria-current="page"'
+    assert nav.replace(mark, "") == home_nav.replace(mark, "")
+    assert "<body>" in page
 
 
 def test_old_addresses(client):

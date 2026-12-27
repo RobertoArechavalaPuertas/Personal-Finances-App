@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import chevron %}
 {% block title %}Dashboard{% endblock %}
 {% set month_name = filters.month.strftime("%B") %}
 {% set month = filters.month.strftime("%Y-%m") %}
@@ -8,10 +9,11 @@
 <input type="hidden" name="sort" value="{{ filters.sort }}">
 {% endmacro %}
 {% block main %}
+<div class="bar">
 <header class="month">
-  <a href="{{ filters.previous.address }}" aria-label="Previous month">‹</a>
+  <a href="{{ filters.previous.address }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
   <h1>{{ month_name }} <span class="light">{{ filters.month.year }}</span></h1>
-  <a href="{{ filters.next.address }}" aria-label="Next month">›</a>
+  <a href="{{ filters.next.address }}" aria-label="Next month">{{ chevron() }}</a>
 </header>
 <form class="filters" method="get" action="/dashboard">
   <input type="hidden" name="month" value="{{ month }}">
@@ -34,6 +36,10 @@
   </div>
   <button class="secondary">Apply</button>
 </form>
+</div>
+
+<div class="board">
+<div class="overview">
 
 <section class="totals">
   <h2>All of {{ month_name }} {{ filters.month.year }}</h2>
@@ -56,6 +62,7 @@
 </section>
 {% endif %}
 {% endfor %}
+</div>
 
 <section id="transactions">
   <h2>Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}</h2>
@@ -73,6 +80,7 @@
             <span class="amount{{ ' in' if t.signed_cents > 0 }}">{{ t.signed_cents | money }}</span>
             <span class="date">{{ t.booking_date[8:] | int }} {{ month_name[:3] }}</span>
           </span>
+          {{ chevron() }}
         </summary>
         <form method="post" action="/assign">
           <input type="hidden" name="transaction_id" value="{{ t.id }}">
@@ -105,6 +113,7 @@
   </p>
   {% endif %}
 </section>
+</div>
 
 {% include "_categories.html" %}
 {% endblock %}

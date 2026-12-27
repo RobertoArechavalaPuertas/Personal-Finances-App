@@ -13,14 +13,14 @@
   <title>{% block title %}{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body{% block body_class %}{% endblock %}>
-  <nav>
+<body>
+  <nav aria-label="Main">
     <ul>
       {% for address, name, current in sections %}
-      <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %}>{{ name }}</a></li>
+      <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %} data-name="{{ name }}">{{ name }}</a></li>
       {% endfor %}
     </ul>
   </nav>
-  <main>{% block main %}{% endblock %}</main>
+  <main{% block main_class %}{% endblock %}>{% block main %}{% endblock %}</main>
 </body>
 </html>

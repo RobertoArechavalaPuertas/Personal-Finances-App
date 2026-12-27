@@ -14,7 +14,7 @@
   <div class="chips">
     {% for c in group %}
     <details name="category">
-      <summary>{{ c.name }}</summary>
+      <summary>{{ c.name }}{{ chevron() }}</summary>
       <form method="post" action="/categories/{{ c.id }}#categories">
         {{ sent_filters() }}
         <label for="n{{ c.id }}">Name</label>
@@ -41,7 +41,7 @@
   <h3>New</h3>
   <div class="chips">
     <details name="category">
-      <summary>Add a category</summary>
+      <summary>Add a category{{ chevron() }}</summary>
       <form method="post" action="/categories#categories">
         {{ sent_filters() }}
         <label for="new-name">Name</label>

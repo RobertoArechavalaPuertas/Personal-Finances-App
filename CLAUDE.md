@@ -30,6 +30,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `/` is the landing: no financial data. `/dashboard` has the filters, month totals, transactions and categories.
   `/bank` and `/load` bring payments. `/categories` only redirects, but its POST routes are in use.
 - `/bank/callback` is registered in Enable Banking: never change it.
+- Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
 - Colors come from the variables in `:root`. Never put `--stone` text on white, or white text on `--stone`.
 
