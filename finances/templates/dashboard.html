@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% set month_name = filters.month.strftime("%B") %}
+{% set month = filters.month.strftime("%Y-%m") %}
+{% macro sent_filters() %}
+<input type="hidden" name="month" value="{{ month }}">
+<input type="hidden" name="category" value="{{ filters.category.id if filters.category }}">
+<input type="hidden" name="sort" value="{{ filters.sort }}">
+{% endmacro %}
+{% block main %}
+<header class="month">
+  <a href="{{ filters.previous.address }}" aria-label="Previous month">‹</a>
+  <h1>{{ month_name }} <span class="light">{{ filters.month.year }}</span></h1>
+  <a href="{{ filters.next.address }}" aria-label="Next month">›</a>
+</header>
+<form class="filters" method="get" action="/dashboard">
+  <input type="hidden" name="month" value="{{ month }}">
+  <div>
+    <label for="filter-category">Category</label>
+    <select id="filter-category" name="category">
+      <option value=""{{ " selected" if not filters.category }}>All categories</option>
+      {% for c in categories %}
+      <option value="{{ c.id }}"{{ " selected" if c == filters.category }}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="filter-sort">Order</label>
+    <select id="filter-sort" name="sort">
+      {% for value, label in sorts.items() %}
+      <option value="{{ value }}"{{ " selected" if value == filters.sort }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="secondary">Apply</button>
+</form>
+
+<section class="totals">
+  <h2>All of {{ month_name }} {{ filters.month.year }}</h2>
+  <dl>
+    <div><dt>Income</dt><dd>{{ summary.income | money }}</dd></div>
+    <div><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
+    <div class="balance"><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
+  </dl>
+</section>
+
+{% for heading, totals in [("Expenses by category", summary.expenses_by_category), ("Income by category", summary.income_by_category)] %}
+{% if totals %}
+<section>
+  <h2>{{ heading }}</h2>
+  <ul class="card">
+    {% for category, cents in totals %}
+    <li class="row"><span>{{ category }}</span><span class="amount">{{ cents | money }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endfor %}
+
+<section id="transactions">
+  <h2>Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}</h2>
+  {% if transactions %}
+  <ul class="card">
+    {% for t in transactions %}
+    <li class="transaction" id="t{{ t.id }}">
+      <details>
+        <summary class="row">
+          <span class="what">
+            <span class="description">{{ t.description or "(no description)" }}</span>
+            <span class="category">{{ t.category.name }}</span>
+          </span>
+          <span class="when">
+            <span class="amount{{ ' in' if t.signed_cents > 0 }}">{{ t.signed_cents | money }}</span>
+            <span class="date">{{ t.booking_date[8:] | int }} {{ month_name[:3] }}</span>
+          </span>
+        </summary>
+        <form method="post" action="/assign">
+          <input type="hidden" name="transaction_id" value="{{ t.id }}">
+          {{ sent_filters() }}
+          <label for="c{{ t.id }}">Move to</label>
+          <select id="c{{ t.id }}" name="category_id">
+            {% for category in categories %}
+            <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
+            {% endfor %}
+          </select>
+          <div class="buttons">
+            {% if t.has_merchant %}
+            <button name="applies_to" value="merchant">All from this merchant</button>
+            {% endif %}
+            <button class="secondary" name="applies_to" value="payment">Only this one</button>
+          </div>
+        </form>
+        <p class="date">{{ t.account_name }}</p>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif summary.transactions %}
+  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.removed.address }}">Remove filters</a></p>
+  {% else %}
+  <p>
+    No transactions this month.
+    {% if latest and latest != month %}<a href="/dashboard?month={{ latest }}">Go to the latest month with data</a>
+    {% else %}<a href="/load">Load data</a>{% endif %}
+  </p>
+  {% endif %}
+</section>
+
+{% include "_categories.html" %}
+{% endblock %}

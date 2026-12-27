@@ -15,7 +15,7 @@ python3 -m venv .venv
 
 On Windows, use `.venv\Scripts\` instead of `.venv/bin/`.
 
-Open http://localhost:8000, go to **Load data** and press **Load sample data**.
+Open http://localhost:8000, go to **Load data** and press **Load sample data**. Then open **Dashboard**.
 
 To use it from a phone on the same Wi-Fi, start it with `--phone`. It prints the address
 and a password. Read [docs/SECURITY.md](docs/SECURITY.md) before doing this with real data.
@@ -47,7 +47,7 @@ For now only the Enable Banking **sandbox**, which has simulated banks, is allow
 4. In the control panel, add some payments in EUR to the
    [Mock ASPSP](https://enablebanking.com/docs/api/sandbox/), the simulated bank.
 5. Start the app, open **Bank**, press **Connect a bank** and choose **Mock ASPSP**.
-6. Press **Update payments** whenever you want the latest ones.
+6. Press **Update payments** whenever you want the latest ones. They appear in the **Dashboard**.
 
 ## More
 

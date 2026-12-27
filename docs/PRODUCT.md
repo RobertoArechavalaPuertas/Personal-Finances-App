@@ -11,8 +11,17 @@ See where my money goes, from my phone, without typing expenses by hand. One use
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
   merchant, a built-in rule, "Uncategorized".
 - Moves one payment, or every past and future payment to that merchant.
-- Shows a month's income, expenses, balance and totals by category.
+- Shows a month's income, expenses, balance and totals by category in the dashboard.
+- Filters the month's transactions by category, and orders them by newest or by highest expense.
 - Loading the same data again adds nothing.
+
+## Pages
+- **Home**: the landing. It shows no financial data.
+- **Dashboard**: filters, the month's totals, totals by category, transactions and categories.
+  The totals always cover the whole month; the category filter and the order only change the transactions.
+  "Highest expense first" lists all money that went out by amount, transfers included, and then money that came in.
+- **Bank**: connect, update and disconnect a bank.
+- **Load data**: load a file or the sample.
 
 ## How money is counted
 Each category counts as an expense, as income or not at all. I can change that in the app.
@@ -47,7 +56,6 @@ unless both the reference and the text differ.
 - Automatic updates
 - Connecting to Kutxabank, my bank. Enable Banking
   [lists Kutxabank](https://enablebanking.com/docs/markets/es/): access is approved in the Kutxabank app.
-- The final visual design, which the owner is preparing
 - Notifications
 - Use away from home
 - Other currencies, budgets, editing a payment's date, amount or text

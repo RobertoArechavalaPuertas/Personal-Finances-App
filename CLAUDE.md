@@ -23,9 +23,18 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/summary.py`: month totals
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
+- `finances/filters.py`: the dashboard's month, category and order, read from the web address
 - `finances/web.py`: pages and access checks
 
+## Pages
+- `/` is the landing: no financial data. `/dashboard` has the filters, month totals, transactions and categories.
+  `/bank` and `/load` bring payments. `/categories` only redirects, but its POST routes are in use.
+- `/bank/callback` is registered in Enable Banking: never change it.
+- No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
+- Colors come from the variables in `:root`. Never put `--stone` text on white, or white text on `--stone`.
+
 ## Easy to get wrong
+- Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.

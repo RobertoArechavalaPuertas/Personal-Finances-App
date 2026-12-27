@@ -1,6 +1,11 @@
 <!doctype html>
 {% set path = request.url.path %}
-{% set sections = [("/", "Month"), ("/categories", "Categories"), ("/bank", "Bank"), ("/load", "Load data")] %}
+{% set sections = [
+  ("/", "Home", path == "/"),
+  ("/dashboard", "Dashboard", path.startswith(("/dashboard", "/categories"))),
+  ("/bank", "Bank", path.startswith("/bank")),
+  ("/load", "Load data", path.startswith("/load")),
+] %}
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -8,11 +13,10 @@
   <title>{% block title %}{% endblock %}</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body{% block body_class %}{% endblock %}>
   <nav>
     <ul>
-      {% for address, name in sections %}
-      {% set current = path == address or (address != "/" and path.startswith(address)) %}
+      {% for address, name, current in sections %}
       <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %}>{{ name }}</a></li>
       {% endfor %}
     </ul>

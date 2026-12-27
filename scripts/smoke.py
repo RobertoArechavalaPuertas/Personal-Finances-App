@@ -38,6 +38,11 @@ def main() -> None:
         try:
             wait_until_up(server, base)
             assert "color-scheme" in call("/static/style.css")
+            home = call("/")
+            assert "Smarter money" in home and 'href="/dashboard"' in home, "no landing page"
+            image = re.search(r'<img src="([^"]+)"', home)[1]
+            with urllib.request.urlopen(base + image, timeout=5) as response:
+                assert response.headers["Content-Type"] == "image/webp", "no landing image"
             first = re.search(r"(\d+) new, 0 already there", call("/load-sample", {}))
             assert first and int(first[1]) > 0, "first load added nothing"
             assert f"0 new, {first[1]} already there" in call("/load-sample", {}), "duplicates!"
@@ -45,11 +50,11 @@ def main() -> None:
 
             page = call("/categories", {"name": "Smoke test", "kind": "expense"})
             category = re.search(r'<option value="(\d+)">Smoke test</option>', page)[1]
-            payment = re.search(r'name="transaction_id" value="(\d+)"', call("/"))[1]
+            payment = re.search(r'name="transaction_id" value="(\d+)"', call("/dashboard"))[1]
             call("/assign", {
                 "transaction_id": payment, "category_id": category, "applies_to": "payment",
             })
-            assert '<span class="category">Smoke test</span>' in call("/"), "choice not kept"
+            assert '<span class="category">Smoke test</span>' in call("/dashboard"), "choice not kept"
             print("Created a category and moved a payment to it.")
         finally:
             server.terminate()

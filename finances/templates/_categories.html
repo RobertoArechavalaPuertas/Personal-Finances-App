@@ -1,0 +1,55 @@
+{# The last section of the dashboard. "#categories" in the actions brings the browser back here. #}
+{% macro kind_options(selected) %}
+{% for kind, label in kinds.items() %}
+<option value="{{ kind }}"{{ " selected" if kind == selected }}>{{ label }}</option>
+{% endfor %}
+{% endmacro %}
+<section id="categories">
+  <h2>Categories</h2>
+  {% if category_error %}<p class="message error" role="alert">{{ category_error }}</p>{% endif %}
+  {% for kind, label in kinds.items() %}
+  {% set group = categories | selectattr("kind", "equalto", kind) | list %}
+  {% if group %}
+  <h3>{{ label }}</h3>
+  <div class="chips">
+    {% for c in group %}
+    <details name="category">
+      <summary>{{ c.name }}</summary>
+      <form method="post" action="/categories/{{ c.id }}#categories">
+        {{ sent_filters() }}
+        <label for="n{{ c.id }}">Name</label>
+        <input id="n{{ c.id }}" type="text" name="name" value="{{ c.name }}" maxlength="40" required autocomplete="off">
+        <label for="k{{ c.id }}">Counts as</label>
+        <select id="k{{ c.id }}" name="kind">{{ kind_options(c.kind) }}</select>
+        <div class="buttons"><button>Save</button></div>
+      </form>
+      <form method="post" action="/categories/{{ c.id }}/delete#categories">
+        {{ sent_filters() }}
+        <label for="m{{ c.id }}">Delete it and move its payments to</label>
+        <select id="m{{ c.id }}" name="move_to">
+          {% for other in categories if other.id != c.id %}
+          <option value="{{ other.id }}"{{ " selected" if other.kind == uncategorized }}>{{ other.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="buttons"><button class="secondary">Delete</button></div>
+      </form>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endfor %}
+  <h3>New</h3>
+  <div class="chips">
+    <details name="category">
+      <summary>Add a category</summary>
+      <form method="post" action="/categories#categories">
+        {{ sent_filters() }}
+        <label for="new-name">Name</label>
+        <input id="new-name" type="text" name="name" maxlength="40" required autocomplete="off">
+        <label for="new-kind">Counts as</label>
+        <select id="new-kind" name="kind">{{ kind_options("expense") }}</select>
+        <div class="buttons"><button>Create</button></div>
+      </form>
+    </details>
+  </div>
+</section>

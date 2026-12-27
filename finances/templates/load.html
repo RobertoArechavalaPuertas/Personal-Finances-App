@@ -6,7 +6,7 @@
 {% if result %}
 <p class="message" role="status">
   {{ result.added }} new, {{ result.already_there }} already there{% if pending %}, {{ pending }} pending skipped{% endif %}.
-  <a href="/">See this month</a>
+  <a href="/dashboard">See this month</a>
 </p>
 {% endif %}
 <form class="card" method="post" action="/load" enctype="multipart/form-data">

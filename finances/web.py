@@ -1,12 +1,11 @@
-"""The web pages: the month, the categories, the bank, and loading a file."""
+"""The web pages: the landing, the dashboard, the bank, and loading a file."""
 
 import base64
 import binascii
-import re
 import secrets
 import sqlite3
 from collections.abc import Callable, Iterator
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlsplit
@@ -19,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 from finances import bank, categories, db
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
+from finances.filters import SORTS, read_filters
 from finances.importers import ImportFileError, parse
 from finances.sample import sample_csv
 from finances.summary import month_summary
@@ -29,7 +29,7 @@ OptionalText = Annotated[str, Form()]
 MAX_FILE_BYTES = 5 * 1024 * 1024
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self';"
+    "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'self'; form-action 'self';"
     " base-uri 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
@@ -69,18 +69,16 @@ def create_app(
     Conn = Annotated[sqlite3.Connection, Depends(connection)]
 
     @app.get("/")
-    def month_page(request: Request, conn: Conn, month: str = ""):
-        current = _parse_month(month) or date.today().replace(day=1)
-        latest = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
-        return templates.TemplateResponse(request, "month.html", {
-            "summary": month_summary(conn, f"{current:%Y-%m}"),
-            "month": f"{current:%Y-%m}",
-            "title": f"{current:%B %Y}",
-            "previous": f"{current - timedelta(days=1):%Y-%m}",
-            "next": f"{current + timedelta(days=31):%Y-%m}",
-            "latest": latest and latest[:7],
-            "categories": categories.all_categories(conn),
-        })
+    def home(request: Request):
+        return templates.TemplateResponse(request, "home.html", {})
+
+    @app.get("/dashboard")
+    def show_dashboard(
+        request: Request, conn: Conn, month: str = "", category: str = "", sort: str = ""
+    ):
+        return _dashboard(request, conn, (month, category, sort))
+
+    # Every form of the dashboard also sends its filters: month, category and sort.
 
     @app.post("/assign")
     def assign_category(
@@ -88,40 +86,49 @@ def create_app(
         transaction_id: Annotated[int, Form()],
         category_id: Annotated[int, Form()],
         applies_to: Annotated[Literal["payment", "merchant"], Form()],
-        month: Annotated[str, Form()] = "",
+        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
     ):
         try:
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
-        shown = _parse_month(month) or date.today()
-        return RedirectResponse(f"/?month={shown:%Y-%m}#t{transaction_id}", 303)
+        filters = read_filters(month, category, sort, categories.all_categories(conn))
+        still_listed = filters.category is None or filters.category.id == category_id
+        place = f"t{transaction_id}" if still_listed else "transactions"
+        return RedirectResponse(f"{filters.address}#{place}", 303)
 
     @app.get("/categories")
-    def categories_page(request: Request, conn: Conn):
-        return _categories_page(request, conn)
+    def old_categories_page():
+        return RedirectResponse("/dashboard#categories", 303)
 
     @app.post("/categories")
     def create_category(
-        request: Request, conn: Conn, name: OptionalText = "", kind: OptionalText = ""
+        request: Request, conn: Conn, name: OptionalText = "", kind: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
     ):
-        return _change_categories(request, conn, lambda: categories.create(conn, name, kind))
+        return _change_categories(
+            request, conn, (month, category, sort), lambda: categories.create(conn, name, kind)
+        )
 
     @app.post("/categories/{category_id}")
     def update_category(
         request: Request, conn: Conn, category_id: int,
         name: OptionalText = "", kind: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
     ):
         return _change_categories(
-            request, conn, lambda: categories.update(conn, category_id, name, kind)
+            request, conn, (month, category, sort),
+            lambda: categories.update(conn, category_id, name, kind),
         )
 
     @app.post("/categories/{category_id}/delete")
     def delete_category(
-        request: Request, conn: Conn, category_id: int, move_to: Annotated[int, Form()]
+        request: Request, conn: Conn, category_id: int, move_to: Annotated[int, Form()],
+        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
     ):
         return _change_categories(
-            request, conn, lambda: categories.delete(conn, category_id, move_to)
+            request, conn, (month, category, sort),
+            lambda: categories.delete(conn, category_id, move_to),
         )
 
     def bank_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
@@ -224,26 +231,42 @@ def create_app(
     return app
 
 
-def _change_categories(request: Request, conn: sqlite3.Connection, change: Callable[[], None]):
+def _dashboard(
+    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str, str],
+    category_error: str | None = None,
+):
+    every_category = categories.all_categories(conn)
+    filters = read_filters(*filter_values, every_category)
+    summary = month_summary(conn, f"{filters.month:%Y-%m}")
+    latest = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        {
+            "filters": filters,
+            "sorts": SORTS,
+            "summary": summary,
+            "transactions": filters.apply(summary.transactions),
+            "latest": latest and latest[:7],
+            "categories": every_category,
+            "kinds": KINDS,
+            "uncategorized": UNCATEGORIZED,
+            "category_error": category_error,
+        },
+        status_code=400 if category_error else 200,
+    )
+
+
+def _change_categories(
+    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str, str],
+    change: Callable[[], None],
+):
     try:
         change()
     except CategoryError as error:
-        return _categories_page(request, conn, str(error))
-    return RedirectResponse("/categories", 303)
-
-
-def _categories_page(request: Request, conn: sqlite3.Connection, error: str | None = None):
-    return templates.TemplateResponse(
-        request,
-        "categories.html",
-        {
-            "categories": categories.all_categories(conn),
-            "kinds": KINDS,
-            "uncategorized": UNCATEGORIZED,
-            "error": error,
-        },
-        status_code=400 if error else 200,
-    )
+        return _dashboard(request, conn, filter_values, str(error))
+    filters = read_filters(*filter_values, categories.all_categories(conn))
+    return RedirectResponse(f"{filters.address}#categories", 303)
 
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):
@@ -259,12 +282,6 @@ def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes)
 
 def _load_error(request: Request, message: str):
     return templates.TemplateResponse(request, "load.html", {"error": message}, status_code=400)
-
-
-def _parse_month(text: str) -> date | None:
-    if not re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])", text):
-        return None
-    return date.fromisoformat(f"{text}-01")
 
 
 def _refusal(request: Request, password: str | None):

@@ -32,7 +32,7 @@ def test_connect_update_and_see_the_month(client, api):
     api.payments["uid-1"] = [payment(str(date.today()))]
     assert "1 new" in client.post("/bank/update").text
     assert "0 new" in client.post("/bank/update").text
-    assert "KIOSCO" in client.get("/").text
+    assert "KIOSCO" in client.get("/dashboard").text
     assert "Nómina" not in client.post("/bank/disconnect", data={"bank": BANK}).text
 
 
