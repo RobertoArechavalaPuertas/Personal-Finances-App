@@ -25,6 +25,10 @@ def category_id(client, name):
     return re.search(rf'<option value="(\d+)">{name}</option>', page)[1]
 
 
+def heading(page):
+    return re.sub(r"<[^>]+>", "", re.search(r"<h1.*?</h1>", page)[0])
+
+
 def assign(client, transaction_id, category, applies_to):
     response = client.post("/assign", data={
         "transaction_id": transaction_id, "category_id": category_id(client, category),
@@ -61,7 +65,7 @@ def test_opens_on_the_current_month_and_sample_has_no_duplicates(client):
     assert "Load data" in client.get("/dashboard").text
     client.post("/load-sample")
     assert "0 new" in client.post("/load-sample").text
-    assert date.today().strftime("%B %Y") in client.get("/dashboard").text
+    assert heading(client.get("/dashboard").text) == date.today().strftime("%B %Y")
 
 
 def test_sample_grows_without_changing():
@@ -92,7 +96,7 @@ def test_bank_text_is_never_run_as_html(client):
 @pytest.mark.parametrize("month", ["", "2026-13", "0000-01", "nope", "2026-1"])
 def test_odd_month_falls_back_to_the_current_one(client, month):
     response = client.get("/dashboard", params={"month": month})
-    assert response.status_code == 200 and date.today().strftime("%B %Y") in response.text
+    assert response.status_code == 200 and heading(response.text) == date.today().strftime("%B %Y")
 
 
 def test_bad_choices_are_refused(client):

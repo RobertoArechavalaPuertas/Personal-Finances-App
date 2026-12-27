@@ -23,6 +23,8 @@
   --tint: light-dark(#dfecf5, #10202f);
   --paper: #ffffff; /* behind the drawing in both modes: its shadow is made for white */
   --error: light-dark(#a3261c, #ff9d92);
+  --money-in: light-dark(#1d6b45, #7fd0a5);
+  --money-out: light-dark(#a3261c, #ff9d92);
 }
 
 * { box-sizing: border-box; }
@@ -72,52 +74,53 @@ main { padding-block: 2rem 4rem; }
 }
 
 /* Dashboard */
-.month { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: 1rem; }
-.month h1 { margin: 0; font-size: clamp(1.4rem, 7.4vw, 2rem); white-space: nowrap; }
+.month { display: flex; justify-content: center; align-items: center; gap: .5rem; margin-bottom: 1.25rem; }
+/* As wide as the longest month, so the arrows stay still from one month to the next. */
+.month h1 { min-width: 8.2em; margin: 0; font-size: clamp(1.4rem, 7.4vw, 2rem); text-align: center; white-space: nowrap; }
 .month a { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .5rem; }
 .month .back .chevron { transform: scaleX(-1); }
 .month a:hover { background: var(--hover); }
-.filters { display: grid; grid-template-columns: 5fr 7fr; gap: .6rem; align-items: end; margin-top: 2.25rem; }
-.filters + section h2 { margin-top: 1.25rem; }
-.filters div { min-width: 0; }
-.filters label { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .85rem; }
-.filters select { text-overflow: ellipsis; }
-.filters .buttons { grid-column: 1 / -1; flex-wrap: nowrap; align-items: center; gap: 1rem; }
-.filters button { flex: 1; }
-.filters a { display: flex; align-items: center; min-height: 2.75rem; white-space: nowrap; }
-@media (min-width: 44rem) {
-  .filters { grid-template-columns: 1fr 1fr auto; }
-  .filters .buttons { grid-column: auto; }
+.totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; }
+.totals div { min-width: 0; padding: .9rem .5rem; border-radius: 1rem; background: var(--feature); color: var(--on-feature); }
+.totals dt { color: var(--on-feature-muted); font-size: .85rem; }
+/* On a phone, each card holds up to six figures and cents. */
+.totals dd { margin: .15rem 0 0; font-size: clamp(.8rem, 3.6vw, 2.25rem); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 1.5rem; }
+.picker { align-self: start; }
+.picker summary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem .75rem .5rem 1rem; overflow-wrap: anywhere; }
+.picker[open] summary { border-bottom: 1px solid var(--line); }
+.picker ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); padding: .4rem; }
+.picker a { display: flex; align-items: center; min-height: 2.75rem; padding: .25rem .6rem; border-radius: .5rem; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.picker a:hover { background: var(--hover); }
+.picker a[aria-current] { background: var(--hover); color: var(--accent); font-weight: 700; }
+/* Choosing a category lands here, with the dropdown still in view above. */
+#transactions { scroll-margin-top: 3.75rem; }
+.picker + section h2 { margin-top: 1.5rem; }
+@media (min-width: 40rem) {
+  .totals { gap: 1.5rem; }
+  .totals div { padding: 1.1rem 1.25rem 1.25rem; }
 }
 @media (min-width: 64rem) {
-  /* Month and filters share the first row. Below, the month at a glance and its transactions. */
-  .board { display: grid; grid-template-columns: 5fr 7fr; gap: 1.5rem 2rem; align-items: start; }
-  .month, .filters { grid-row: 1; align-self: end; }
-  .month { grid-column: 1; justify-self: start; margin: 0 0 0 -.75rem; }
-  /* Starts left of its column if it needs to, but leaves room for the longest month. */
-  .filters { grid-column: 1 / -1; justify-self: end; grid-template-columns: minmax(0, 13rem) minmax(13.25rem, 14rem) max-content; max-width: calc(100% - 23rem); margin: 0; scroll-margin-top: 10rem; }
-  .overview, #transactions { grid-row: 2; }
-  .filters + section h2 { margin-top: 0; }
+  /* The left column is as wide as the first card. Rows: the dropdown, then the totals under it. */
+  .board { grid-template: auto 1fr / repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
+  #transactions { grid-area: 1 / 2 / 3 / 4; scroll-margin-top: 30rem; }
+  .picker + section h2 { margin-top: 0; }
 }
-.totals { padding: 1.25rem 1.25rem 1.4rem; border-radius: 1rem; background: var(--feature); color: var(--on-feature); }
-.totals h2, .totals dt { margin: 0; color: var(--on-feature-muted); font-size: .85rem; font-weight: 400; }
-.totals dl { display: grid; grid-template-columns: auto 1fr; gap: .9rem 2rem; margin: 1rem 0 0; }
-.totals dd { margin: 0; font-size: 1.15rem; font-weight: 600; }
-.totals .balance { grid-column: 1 / -1; grid-row: 1; }
-.totals .balance dd { font-size: clamp(2rem, 11vw, 3rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
 .totals dd, .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips details { border: 1px solid var(--line); border-radius: .625rem; background: var(--card); overflow: hidden; }
 .chips details[open] { flex-basis: 100%; border-color: var(--stone); }
 .chips summary { display: flex; align-items: center; gap: .3rem; min-height: 2.75rem; padding: .4rem .6rem .4rem .85rem; overflow-wrap: anywhere; }
-.in { color: var(--accent); font-weight: 650; }
+.in { color: var(--money-in); }
+.out { color: var(--money-out); }
 
 /* Very narrow phones */
-@media (max-width: 22rem) { .filters { grid-template-columns: 1fr; } nav ul { gap: 0; } nav a { padding: 0 .5rem; font-size: .875rem; } nav li:first-child { margin-left: -.5rem; } }
+@media (max-width: 22.4rem) { .totals { grid-template-columns: 1fr; } .totals dd { font-size: 1.5rem; } .totals div { padding-inline: 1rem; } }
+@media (max-width: 22rem) { nav ul { gap: 0; } nav a { padding: 0 .5rem; font-size: .875rem; } nav li:first-child { margin-left: -.5rem; } }
 
 /* Lists and boxes */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: .625rem; overflow: hidden; }
-.card li + li { border-top: 1px solid var(--line); }
+.card > li + li { border-top: 1px solid var(--line); }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .75rem 1rem; }
 .what { flex: 1; min-width: 0; }
 .description { display: block; overflow-wrap: anywhere; }

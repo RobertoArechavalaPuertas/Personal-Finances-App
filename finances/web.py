@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 from finances import bank, categories, db
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
-from finances.filters import SORTS, read_filters
+from finances.filters import read_filters
 from finances.importers import ImportFileError, parse
 from finances.sample import sample_csv
 from finances.summary import month_summary
@@ -42,6 +42,7 @@ def money(cents: int) -> str:
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["money"] = money
+templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
 
 
 def create_app(
@@ -73,12 +74,10 @@ def create_app(
         return templates.TemplateResponse(request, "home.html", {})
 
     @app.get("/dashboard")
-    def show_dashboard(
-        request: Request, conn: Conn, month: str = "", category: str = "", sort: str = ""
-    ):
-        return _dashboard(request, conn, (month, category, sort))
+    def show_dashboard(request: Request, conn: Conn, month: str = "", category: str = ""):
+        return _dashboard(request, conn, (month, category))
 
-    # Every form of the dashboard also sends its filters: month, category and sort.
+    # Every form of the dashboard also sends its filters: month and category.
 
     @app.post("/assign")
     def assign_category(
@@ -86,13 +85,13 @@ def create_app(
         transaction_id: Annotated[int, Form()],
         category_id: Annotated[int, Form()],
         applies_to: Annotated[Literal["payment", "merchant"], Form()],
-        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "",
     ):
         try:
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
-        filters = read_filters(month, category, sort, categories.all_categories(conn))
+        filters = read_filters(month, category, categories.all_categories(conn))
         still_listed = filters.category is None or filters.category.id == category_id
         place = f"t{transaction_id}" if still_listed else "transactions"
         return RedirectResponse(f"{filters.address}#{place}", 303)
@@ -104,30 +103,30 @@ def create_app(
     @app.post("/categories")
     def create_category(
         request: Request, conn: Conn, name: OptionalText = "", kind: OptionalText = "",
-        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "",
     ):
         return _change_categories(
-            request, conn, (month, category, sort), lambda: categories.create(conn, name, kind)
+            request, conn, (month, category), lambda: categories.create(conn, name, kind)
         )
 
     @app.post("/categories/{category_id}")
     def update_category(
         request: Request, conn: Conn, category_id: int,
         name: OptionalText = "", kind: OptionalText = "",
-        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "",
     ):
         return _change_categories(
-            request, conn, (month, category, sort),
+            request, conn, (month, category),
             lambda: categories.update(conn, category_id, name, kind),
         )
 
     @app.post("/categories/{category_id}/delete")
     def delete_category(
         request: Request, conn: Conn, category_id: int, move_to: Annotated[int, Form()],
-        month: OptionalText = "", category: OptionalText = "", sort: OptionalText = "",
+        month: OptionalText = "", category: OptionalText = "",
     ):
         return _change_categories(
-            request, conn, (month, category, sort),
+            request, conn, (month, category),
             lambda: categories.delete(conn, category_id, move_to),
         )
 
@@ -232,7 +231,7 @@ def create_app(
 
 
 def _dashboard(
-    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str, str],
+    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str],
     category_error: str | None = None,
 ):
     every_category = categories.all_categories(conn)
@@ -244,10 +243,9 @@ def _dashboard(
         "dashboard.html",
         {
             "filters": filters,
-            "sorts": SORTS,
             "summary": summary,
             "transactions": filters.apply(summary.transactions),
-            "latest": latest and latest[:7],
+            "latest": latest and filters.in_month(latest[:7]),
             "categories": every_category,
             "kinds": KINDS,
             "uncategorized": UNCATEGORIZED,
@@ -258,7 +256,7 @@ def _dashboard(
 
 
 def _change_categories(
-    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str, str],
+    request: Request, conn: sqlite3.Connection, filter_values: tuple[str, str],
     change: Callable[[], None],
 ):
     try:

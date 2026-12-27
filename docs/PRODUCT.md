@@ -12,15 +12,16 @@ See where my money goes, from my phone, without typing expenses by hand. One use
   merchant, a built-in rule, "Uncategorized".
 - Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, balance and totals by category in the dashboard.
-- Filters the month's transactions by category, and orders them by newest or by highest expense.
+- Lists the month's transactions, newest first, for all categories or only one.
 - Loading the same data again adds nothing.
 
 ## Pages
 - **Home**: the landing. It shows no financial data.
-- **Dashboard**: the month's totals, totals by category, filters, transactions and categories.
-  On wide screens the filters are at the top, beside the month.
-  The totals always cover the whole month; the category filter and the order only change the transactions.
-  "Highest expense first" lists all money that went out by amount, transfers included, and then money that came in.
+- **Dashboard**: the month, three cards (income, expenses, balance), a category dropdown, transactions, totals by
+  category, and the categories to edit. On wide screens the dropdown and the totals by category are on the left.
+  Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
+  In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
+  categories, such as own transfers, have a sign but no color.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
 

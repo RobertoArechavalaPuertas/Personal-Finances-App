@@ -6,65 +6,31 @@
 {% macro sent_filters() %}
 <input type="hidden" name="month" value="{{ month }}">
 <input type="hidden" name="category" value="{{ filters.category.id if filters.category }}">
-<input type="hidden" name="sort" value="{{ filters.sort }}">
 {% endmacro %}
 {% block main %}
-<div class="board">
 <header class="month">
   <a href="{{ filters.previous.address }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
   <h1>{{ month_name }} <span class="light">{{ filters.month.year }}</span></h1>
   <a href="{{ filters.next.address }}" aria-label="Next month">{{ chevron() }}</a>
 </header>
 
-<div class="overview">
+{# Always the whole month, also when only one category is listed below. #}
+<dl class="totals">
+  <div><dt>Income</dt><dd>{{ summary.income | money }}</dd></div>
+  <div><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
+  <div><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
+</dl>
 
-<section class="totals">
-  <h2>All of {{ month_name }} {{ filters.month.year }}</h2>
-  <dl>
-    <div><dt>Income</dt><dd>{{ summary.income | money }}</dd></div>
-    <div><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
-    <div class="balance"><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
-  </dl>
-</section>
-
-{% for heading, totals in [("Expenses by category", summary.expenses_by_category), ("Income by category", summary.income_by_category)] %}
-{% if totals %}
-<section>
-  <h2>{{ heading }}</h2>
-  <ul class="card">
-    {% for category, cents in totals %}
-    <li class="row"><span>{{ category }}</span><span class="amount">{{ cents | money }}</span></li>
+<div class="board">
+<details class="picker card">
+  <summary><span>Category: <b>{{ filters.category.name if filters.category else "All categories" }}</b></span>{{ chevron() }}</summary>
+  <ul>
+    <li><a href="{{ filters.with_category(None).address }}#transactions"{{ ' aria-current="true"' | safe if not filters.category }}>All categories</a></li>
+    {% for c in categories %}
+    <li><a href="{{ filters.with_category(c).address }}#transactions"{{ ' aria-current="true"' | safe if c == filters.category }}>{{ c.name }}</a></li>
     {% endfor %}
   </ul>
-</section>
-{% endif %}
-{% endfor %}
-</div>
-
-<form class="filters" id="filters" method="get" action="/dashboard#filters">
-  <input type="hidden" name="month" value="{{ month }}">
-  <div>
-    <label for="filter-category">Category</label>
-    <select id="filter-category" name="category">
-      <option value=""{{ " selected" if not filters.category }}>All categories</option>
-      {% for c in categories %}
-      <option value="{{ c.id }}"{{ " selected" if c == filters.category }}>{{ c.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label for="filter-sort">Order</label>
-    <select id="filter-sort" name="sort">
-      {% for value, label in sorts.items() %}
-      <option value="{{ value }}"{{ " selected" if value == filters.sort }}>{{ label }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="buttons">
-    <button class="secondary">Apply</button>
-    {% if filters != filters.removed %}<a href="{{ filters.removed.address }}#filters">Remove filters</a>{% endif %}
-  </div>
-</form>
+</details>
 
 <section id="transactions">
   <h2>Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}</h2>
@@ -79,7 +45,7 @@
             <span class="category">{{ t.category.name }}</span>
           </span>
           <span class="when">
-            <span class="amount{{ ' in' if t.signed_cents > 0 }}">{{ t.signed_cents | money }}</span>
+            <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
             <span class="date">{{ t.booking_date[8:] | int }} {{ month_name[:3] }}</span>
           </span>
           {{ chevron() }}
@@ -106,15 +72,30 @@
     {% endfor %}
   </ul>
   {% elif summary.transactions %}
-  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.removed.address }}#filters">Remove filters</a></p>
+  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.with_category(None).address }}#transactions">See all categories</a></p>
   {% else %}
   <p>
     No transactions this month.
-    {% if latest and latest != month %}<a href="/dashboard?month={{ latest }}">Go to the latest month with data</a>
+    {% if latest and latest != filters %}<a href="{{ latest.address }}">Go to the latest month with data</a>
     {% else %}<a href="/load">Load data</a>{% endif %}
   </p>
   {% endif %}
 </section>
+
+<div class="overview">
+{% for heading, totals in [("Expenses by category", summary.expenses_by_category), ("Income by category", summary.income_by_category)] %}
+{% if totals %}
+<section>
+  <h2>{{ heading }}</h2>
+  <ul class="card">
+    {% for category, cents in totals %}
+    <li class="row"><span>{{ category }}</span><span class="amount">{{ cents | money }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endfor %}
+</div>
 </div>
 
 {% include "_categories.html" %}

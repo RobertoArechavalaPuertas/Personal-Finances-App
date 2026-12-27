@@ -23,11 +23,11 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/summary.py`: month totals
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
-- `finances/filters.py`: the dashboard's month, category and order, read from the web address
+- `finances/filters.py`: the dashboard's month and category, read from the web address
 - `finances/web.py`: pages and access checks
 
 ## Pages
-- `/` is the landing: no financial data. `/dashboard` has the filters, month totals, transactions and categories.
+- `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
   `/bank` and `/load` bring payments. `/categories` only redirects, but its POST routes are in use.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
