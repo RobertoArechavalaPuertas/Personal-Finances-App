@@ -30,6 +30,25 @@ and a password. Read [docs/SECURITY.md](docs/SECURITY.md) before doing this with
 
 Only EUR is supported. A file with any error is rejected whole.
 
+## Connect a bank
+
+For now only the Enable Banking **sandbox**, which has simulated banks, is allowed.
+
+1. Sign up at [enablebanking.com](https://enablebanking.com/sign-in/) and open
+   [API applications](https://enablebanking.com/cp/applications).
+2. Add an application. Keep **Sandbox** and the option to generate the key in the browser. As redirect URL use:
+   `http://localhost:8000/bank/callback`
+3. Your browser downloads the key, a file named like `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. Keep its name and
+   never share it. On a Mac, move it out of Downloads and make it readable only by you:
+
+   ```bash
+   mkdir -p ~/.finances && mv ~/Downloads/*-*-*-*-*.pem ~/.finances/ && chmod 600 ~/.finances/*.pem
+   ```
+4. In the control panel, add some payments in EUR to the
+   [Mock ASPSP](https://enablebanking.com/docs/api/sandbox/), the simulated bank.
+5. Start the app, open **Bank**, press **Connect a bank** and choose **Mock ASPSP**.
+6. Press **Update payments** whenever you want the latest ones.
+
 ## More
 
 - [docs/PRODUCT.md](docs/PRODUCT.md): what the app does and why

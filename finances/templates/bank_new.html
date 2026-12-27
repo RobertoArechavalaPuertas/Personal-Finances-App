@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Connect a bank{% endblock %}
+{% block main %}
+<h1>Connect a bank</h1>
+{% if address %}
+<p>You will give permission on the bank's side. This app can only read payments, and never sees your password.</p>
+<p><a href="{{ address }}">Continue to {{ bank }}</a></p>
+<form class="card" method="post" action="/bank/finish">
+  <label for="address">If your browser can't open the last page, copy its full address and paste it here</label>
+  <input id="address" type="text" name="address" required autocomplete="off">
+  <button class="secondary">Finish</button>
+</form>
+{% else %}
+<form class="card" method="post" action="/bank/connect">
+  <label for="bank">Bank</label>
+  <select id="bank" name="bank">
+    {% for name in banks %}<option>{{ name }}</option>{% endfor %}
+  </select>
+  <button>Continue</button>
+</form>
+{% endif %}
+{% endblock %}

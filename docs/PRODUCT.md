@@ -4,6 +4,8 @@
 See where my money goes, from my phone, without typing expenses by hand. One user.
 
 ## What it does today
+- Connects to a bank through Enable Banking, sandbox only for now, and brings its payments when I press
+  "Update payments".
 - Loads transactions from a CSV or an Enable Banking JSON file. Everything is in EUR.
 - Lets me create, rename and delete categories from the app. Deleting one moves its payments to another I choose.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
@@ -34,8 +36,16 @@ Each stored payment matches only one loaded payment, so two identical coffees st
 Known limit: if two identical payments on one day come in separate files, each holding only one, they count as one
 unless both the reference and the text differ.
 
+## How updates work
+- The first update asks for the longest history the bank gives. Later ones read again from 14 days before the last
+  update, to pick up corrections.
+- If one account fails, the others still update, and the failed one catches up next time.
+- Permission lasts up to 180 days, or less if the bank says so. Then I connect again; nothing is duplicated.
+- Disconnecting ends the app's access and keeps the payments already loaded.
+
 ## Not yet
-- Connecting to Kutxabank, my bank, or to the live Enable Banking sandbox. Enable Banking
+- Automatic updates
+- Connecting to Kutxabank, my bank. Enable Banking
   [lists Kutxabank](https://enablebanking.com/docs/markets/es/): access is approved in the Kutxabank app.
 - The final visual design, which the owner is preparing
 - Notifications

@@ -49,8 +49,31 @@ EDITABLE_CATEGORIES = [
     "DROP TABLE corrections",
 ]
 
+BANK_CONNECTIONS = [
+    # A connection was started and we are waiting for the user to come back from the bank.
+    """CREATE TABLE pending_connections (
+        state TEXT PRIMARY KEY,
+        bank TEXT NOT NULL,
+        valid_until TEXT NOT NULL,
+        started_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE bank_connections (
+        bank TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        valid_until TEXT NOT NULL
+    )""",
+    """CREATE TABLE bank_accounts (
+        bank TEXT NOT NULL REFERENCES bank_connections ON DELETE CASCADE,
+        account TEXT NOT NULL,
+        uid TEXT NOT NULL,
+        name TEXT NOT NULL,
+        last_updated TEXT,
+        PRIMARY KEY (bank, account)
+    )""",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
-MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES]
+MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS]
 
 
 def connect(path: str | Path) -> sqlite3.Connection:

@@ -15,6 +15,9 @@ Approved by the owner on 2026-12-27. Behavior is described in [PRODUCT.md](../..
   In its sample file, six references are shared by many different payments. A hash of the fields would
   merge two identical real payments. So `sync.py` pairs loaded and stored payments one to one, based on
   [Enable Banking's guide](https://enablebanking.com/blog/2024/10/29/how-to-sync-account-transactions-from-open-banking-apis-without-unique-transaction-ids).
+- **Bank updates run when the owner presses a button** (added with the bank connection). Nothing runs in the background,
+  and no `Psu-*` headers are sent, because they need the owner's public address. Banks may then limit updates
+  to about four a day.
 - **Unclear cases stay separate.** If both reference and text differ, the payment is stored as new: a visible
   duplicate is better than a silently lost payment.
 - **Categories are computed when reading,** so a choice for a merchant needs no update of old rows.

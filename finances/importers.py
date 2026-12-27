@@ -96,22 +96,39 @@ def parse_enable_banking(text: str) -> ParsedFile:
             account_id = info["identification_hash"]
             if not isinstance(account_id, str) or not account_id:
                 raise ImportFileError("An account has no identification_hash.")
-            name = _clean(info.get("details")) or "Bank account"
-            for number, item in enumerate(account["transactions"], start=1):
-                # Pending payments can still change, so wait until the bank books them.
-                if item["status"] != "BOOK":
-                    pending += 1
-                    continue
-                try:
-                    transactions.append(_from_enable_banking(item, account_id, name))
-                except ImportFileError as error:
-                    raise ImportFileError(f"Transaction {number}: {error}") from None
+            parsed = parse_bank_payments(account["transactions"], account_id, account_name(info))
+            transactions += parsed.transactions
+            pending += parsed.pending
     except KeyError as error:
         raise ImportFileError(f"The JSON is missing {error}.") from None
     except (TypeError, AttributeError):
-        raise ImportFileError(
-            "The JSON is not in Enable Banking's format (check transaction_amount and accounts)."
-        ) from None
+        raise ImportFileError("The JSON is not in Enable Banking's format.") from None
+    return ParsedFile(transactions, pending)
+
+
+def account_name(info: dict) -> str:
+    """A name for an Enable Banking account. Its `name` is the holder's, so it is not used."""
+    return _clean(info.get("details")) or _clean(info.get("product")) or "Bank account"
+
+
+def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFile:
+    """Read Enable Banking transactions of one account."""
+    transactions, pending = [], 0
+    for number, item in enumerate(items, start=1):
+        try:
+            # Pending payments can still change, so wait until the bank books them.
+            if item["status"] != "BOOK":
+                pending += 1
+                continue
+            transactions.append(_from_enable_banking(item, account, name))
+        except ImportFileError as error:
+            raise ImportFileError(f"Transaction {number}: {error}") from None
+        except KeyError as error:
+            raise ImportFileError(f"Transaction {number} is missing {error}.") from None
+        except (TypeError, AttributeError):
+            raise ImportFileError(
+                f"Transaction {number} is not in Enable Banking's format (check transaction_amount)."
+            ) from None
     return ParsedFile(transactions, pending)
 
 

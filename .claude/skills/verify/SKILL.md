@@ -15,6 +15,9 @@ Run from the repo root. If `.venv` is missing, run the setup command in `CLAUDE.
 4. **No private files:** `git ls-files -co --exclude-standard | grep -iE '\.(db|pem|key|csv|json)$|(^|/)\.env'`.
    Explain every line it prints; normally it prints nothing.
 
+If `finances/bank.py` or `finances/enable_banking.py` changed, say that the live sandbox was not checked unless it was:
+the tests use a fake API.
+
 If `finances/db.py` changed, also open a database made by the previous version and check that payments, categories
 and choices are still there. Never use the owner's own database for this.
 

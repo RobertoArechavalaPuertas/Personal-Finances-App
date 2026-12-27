@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Bank{% endblock %}
+{% block main %}
+<h1>Bank</h1>
+{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+{% for r in results %}
+<p class="message{{ ' error' if r.error }}" role="status">
+  {{ r.bank }}, {{ r.account }}:
+  {% if r.error %}{{ r.error }}{% else %}{{ r.added }} new, {{ r.already_there }} already there{% if r.pending %}, {{ r.pending }} pending skipped{% endif %}.{% endif %}
+</p>
+{% endfor %}
+
+{% if key_problem %}
+<div class="message">
+  <p>{{ key_problem }}</p>
+  <p>Register an application at <a href="https://enablebanking.com/cp/applications">enablebanking.com</a>,
+  then follow "Connect a bank" in the README.</p>
+</div>
+{% endif %}
+
+{% for c in connections %}
+<section class="card connection">
+  <h2>{{ c.bank }}</h2>
+  <p>{{ c.accounts | join(", ") or "No accounts were shared." }}</p>
+  <p class="date">
+    {{ "Last updated " ~ c.last_updated if c.last_updated else "Never updated" }}.
+    {% if c.expired %}Access has ended: connect it again.{% else %}Access until {{ c.valid_until.date() }}.{% endif %}
+  </p>
+  <form method="post" action="/bank/disconnect">
+    <input type="hidden" name="bank" value="{{ c.bank }}">
+    <button class="secondary">Disconnect</button>
+  </form>
+</section>
+{% endfor %}
+
+{% if connections %}
+<form method="post" action="/bank/update"><button>Update payments</button></form>
+<p class="date">Many banks allow about four updates a day.</p>
+{% endif %}
+{% if not key_problem %}<p><a href="/bank/new">Connect a bank</a></p>{% endif %}
+{% endblock %}

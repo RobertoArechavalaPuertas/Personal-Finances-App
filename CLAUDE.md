@@ -21,6 +21,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/categories.py`: built-in rules, the user's categories and choices
 - `finances/db.py`: tables and migrations
 - `finances/summary.py`: month totals
+- `finances/enable_banking.py`: calls to the Enable Banking API
+- `finances/bank.py`: connecting, updating and disconnecting a bank
 - `finances/web.py`: pages and access checks
 
 ## Easy to get wrong
@@ -30,4 +32,5 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Only the user's own choices are stored (`merchant_categories`, `transactions.category_id`). Never save a
   category worked out from a rule.
 - Category names belong to the user and can change. In code, use ids and kinds, never names.
+- Tests never call the real API: use `tests/fake_enable_banking.py`, and keep it faithful to the API reference.
 - The owner has a database with data. Change tables only by adding a migration at the end of `MIGRATIONS`.

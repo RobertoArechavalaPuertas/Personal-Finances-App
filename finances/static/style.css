@@ -12,7 +12,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
 nav, main { max-width: 40rem; margin: 0 auto; padding: 0 1rem; }
-nav { display: flex; gap: 1.5rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 nav a { padding: .8rem 0; }
 main { padding-bottom: 3rem; }
 a { color: var(--accent); }
@@ -50,3 +50,5 @@ form.card p { margin: 0; }
 input[type=file] { max-width: 100%; font: inherit; }
 .message { padding: .8rem 1rem; border: 1px solid var(--accent); border-radius: .75rem; }
 .message.error { border-color: var(--error); color: var(--error); }
+.connection { padding: 0 1rem 1rem; margin: 1rem 0; }
+.connection h2 { margin-top: 1rem; }

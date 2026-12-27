@@ -21,11 +21,20 @@
 `--phone` uses HTTP, so someone on the same Wi-Fi could read the traffic, password included. Use it with fake data
 only. A private encrypted connection, such as Tailscale, is the likely fix.
 
-## When the real bank link is added
-From the Enable Banking docs, checked on 2026-12-27:
-- The app signs in with a private `.pem` key. Keep it outside the repo, readable only by the owner, and give the app
-  its path. If it leaks, revoke the application in Enable Banking's control panel.
-- Request account information only, never payments.
-- Linking your own accounts limits the application to those accounts
-  ([docs](https://enablebanking.com/docs/api/linked-accounts/)).
-- Many banks allow 4 background fetches a day ([FAQ](https://enablebanking.com/docs/faq/)).
+## Bank connection
+- The app signs in to Enable Banking with a private `.pem` key kept in `~/.finances`, outside the repo and readable only by
+  the owner. If it leaks, delete the application in Enable Banking's control panel.
+- It asks for permission to read payments only: no balances, no payment orders. The bank password is typed on the
+  bank's side and the app never sees it.
+- A connection can only be finished if it was started in this app, once, and within an hour.
+- The database keeps the session id. It is useless without the key.
+- **Real banks are blocked in code** (`ALLOWED_ENVIRONMENTS` in `finances/bank.py`).
+
+## Before allowing real banks
+1. The owner has tried the sandbox and agrees.
+2. The phone connection is encrypted, or `--phone` is refused while a real bank is connected.
+3. Start with a new database, so fake and real payments don't mix, and have a backup plan for it.
+4. Register a production application and
+   [link the owner's accounts](https://enablebanking.com/docs/api/linked-accounts/), which limits it to those accounts.
+   Production asks for more details, such as a privacy policy address, and reportedly requires an `https` redirect URL.
+   If the browser can't open that address, paste it in the app.

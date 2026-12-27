@@ -1,4 +1,4 @@
-"""The web pages: the month, the categories, and loading a file."""
+"""The web pages: the month, the categories, the bank, and loading a file."""
 
 import base64
 import binascii
@@ -9,15 +9,16 @@ from collections.abc import Callable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from finances import categories, db
+from finances import bank, categories, db
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
+from finances.enable_banking import EnableBanking, EnableBankingError, open_client
 from finances.importers import ImportFileError, parse
 from finances.sample import sample_csv
 from finances.summary import month_summary
@@ -43,7 +44,11 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["money"] = money
 
 
-def create_app(db_path: str | Path, password: str | None = None) -> FastAPI:
+def create_app(
+    db_path: str | Path,
+    password: str | None = None,
+    open_bank_client: Callable[[], EnableBanking] = open_client,
+) -> FastAPI:
     """Without a password, the app only answers to addresses of this computer."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"))
@@ -118,6 +123,86 @@ def create_app(db_path: str | Path, password: str | None = None) -> FastAPI:
         return _change_categories(
             request, conn, lambda: categories.delete(conn, category_id, move_to)
         )
+
+    def bank_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
+        try:
+            open_bank_client().close()
+            key_problem = None
+        except EnableBankingError as error:
+            key_problem = str(error)
+        return templates.TemplateResponse(request, "bank.html", {
+            "connections": bank.connections(conn), "key_problem": key_problem, **shown,
+        }, status_code=status)
+
+    @app.get("/bank")
+    def show_bank(request: Request, conn: Conn):
+        return bank_page(request, conn)
+
+    @app.get("/bank/new")
+    def choose_bank(request: Request, conn: Conn):
+        try:
+            with open_bank_client() as client:
+                names = sorted({b.name for b in client.banks()}, key=str.casefold)
+        except EnableBankingError as error:
+            return bank_page(request, conn, 502, error=str(error))
+        return templates.TemplateResponse(request, "bank_new.html", {"banks": names})
+
+    @app.post("/bank/connect")
+    def connect_bank(request: Request, conn: Conn, bank_name: Annotated[str, Form(alias="bank")]):
+        try:
+            with open_bank_client() as client:
+                address = bank.start(conn, client, bank_name)
+        except EnableBankingError as error:
+            return bank_page(request, conn, 502, error=str(error))
+        # A link, not a redirect: the security policy stops forms from leading to other sites.
+        return templates.TemplateResponse(
+            request, "bank_new.html", {"address": address, "bank": bank_name}
+        )
+
+    def finish_connection(request: Request, conn: sqlite3.Connection, code: str, state: str, error: str):
+        if not code or not state:
+            reason = f" The bank said: {error[:200]}" if error else ""
+            return bank_page(request, conn, 400, error=f"The bank was not connected.{reason}")
+        try:
+            with open_bank_client() as client:
+                bank.finish(conn, client, code, state)
+        except EnableBankingError as problem:
+            return bank_page(request, conn, 400, error=str(problem))
+        return RedirectResponse("/bank", 303)
+
+    @app.get(bank.CALLBACK_PATH)
+    def return_from_bank(
+        request: Request, conn: Conn, code: str = "", state: str = "", error: str = ""
+    ):
+        return finish_connection(request, conn, code, state, error)
+
+    @app.post("/bank/finish")
+    def return_by_hand(request: Request, conn: Conn, address: OptionalText = ""):
+        """For when the browser can't open the return address: the user pastes it."""
+        try:
+            query = parse_qs(urlsplit(address.strip()).query)
+        except ValueError:
+            query = {}
+        values = [query.get(name, [""])[0] for name in ("code", "state", "error")]
+        return finish_connection(request, conn, *values)
+
+    @app.post("/bank/update")
+    def update_bank(request: Request, conn: Conn):
+        try:
+            with open_bank_client() as client:
+                results = bank.update(conn, client)
+        except EnableBankingError as error:
+            return bank_page(request, conn, 502, error=str(error))
+        return bank_page(request, conn, results=results)
+
+    @app.post("/bank/disconnect")
+    def disconnect_bank(request: Request, conn: Conn, bank_name: Annotated[str, Form(alias="bank")]):
+        try:
+            with open_bank_client() as client:
+                bank.disconnect(conn, client, bank_name)
+        except EnableBankingError as error:
+            return bank_page(request, conn, 502, error=str(error))
+        return RedirectResponse("/bank", 303)
 
     @app.get("/load")
     def load_page(request: Request):

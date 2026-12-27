@@ -1,0 +1,206 @@
+from datetime import UTC, date, datetime, timedelta
+
+import httpx2
+import pytest
+
+from finances import bank
+from finances.enable_banking import EnableBanking, EnableBankingError, find_key
+from tests.fake_enable_banking import APP_ID, BANK, CALLBACK, PEM, FakeEnableBanking, payment
+
+
+@pytest.fixture
+def api(tmp_path):
+    return FakeEnableBanking(tmp_path)
+
+
+def connect(conn, api):
+    bank.start(conn, api.client(), BANK)
+    bank.finish(conn, api.client(), "good-code", api.started["state"])
+
+
+def count(conn):
+    return conn.execute("SELECT count(*) FROM transactions").fetchone()[0]
+
+
+def test_asks_only_to_read_payments(conn, api):
+    assert bank.start(conn, api.client(), BANK) == "https://auth.enablebanking.com/start"
+    assert api.started["aspsp"] == {"name": BANK, "country": "ES"}
+    assert api.started["redirect_url"] == CALLBACK
+    assert api.started["psu_type"] == "personal"
+    access = api.started["access"]
+    assert (access["transactions"], access["balances"]) == (True, False)
+    assert datetime.fromisoformat(access["valid_until"]) <= datetime.now(UTC) + timedelta(days=180)
+
+
+def test_access_never_lasts_longer_than_the_bank_allows(conn, api):
+    api.max_validity = 3600
+    bank.start(conn, api.client(), BANK)
+    valid_until = datetime.fromisoformat(api.started["access"]["valid_until"])
+    assert valid_until < datetime.now(UTC) + timedelta(hours=1)
+
+
+def test_real_banks_are_refused_for_now(conn, api):
+    api.environment = "PRODUCTION"
+    with pytest.raises(EnableBankingError, match="sandbox"):
+        bank.start(conn, api.client(), BANK)
+    assert api.started is None
+
+
+def test_unknown_bank_and_missing_return_address(conn, api):
+    with pytest.raises(EnableBankingError, match="Nope"):
+        bank.start(conn, api.client(), "Nope")
+    api.redirect_urls = ["https://example.com/other"]
+    with pytest.raises(EnableBankingError, match="/bank/callback"):
+        bank.start(conn, api.client(), BANK)
+
+
+def test_connected_accounts_have_no_holder_name(conn, api):
+    connect(conn, api)
+    [connection] = bank.connections(conn)
+    assert (connection.bank, connection.accounts) == (BANK, ["Ahorro", "Nómina"])
+    assert connection.last_updated is None and not connection.expired
+    assert "Secret" not in "\n".join(conn.iterdump())
+
+
+def test_a_return_only_works_once_and_only_if_started_here(conn, api):
+    for state in ("made-up", ""):
+        with pytest.raises(EnableBankingError):
+            bank.finish(conn, api.client(), "good-code", state)
+    connect(conn, api)
+    with pytest.raises(EnableBankingError):
+        bank.finish(conn, api.client(), "good-code", api.started["state"])
+
+
+def test_update_reads_every_page_and_adds_no_duplicates(conn, api):
+    connect(conn, api)
+    today = date.today()
+    api.payments["uid-1"] = [payment(str(today - timedelta(days=n))) for n in range(25)]
+    api.payments["uid-2"] = [payment(str(today))]
+    results = bank.update(conn, api.client())
+    assert [(r.account, r.added, r.error) for r in results] == [("Ahorro", 1, None), ("Nómina", 25, None)]
+    assert sum(r.added for r in bank.update(conn, api.client())) == 0
+    assert count(conn) == 26
+
+
+def test_first_update_asks_for_all_history_then_only_recent_days(conn, api):
+    connect(conn, api)
+    bank.update(conn, api.client())
+    bank.update(conn, api.client())
+    asked = [params for _, path, params in api.requests if path == "/accounts/uid-1/transactions"]
+    assert asked == [
+        {"strategy": "longest"},
+        {"date_from": str(date.today() - timedelta(days=14))},
+    ]
+
+
+def test_pending_payments_wait(conn, api):
+    connect(conn, api)
+    api.payments["uid-1"] = [payment(None, status="PDNG"), payment(str(date.today()))]
+    assert [(r.added, r.pending) for r in bank.update(conn, api.client())] == [(0, 0), (1, 1)]
+
+
+def test_one_failing_account_does_not_stop_the_other(conn, api):
+    connect(conn, api)
+    api.payments["uid-1"] = [payment(str(date.today()))]
+    api.errors["/accounts/uid-2/transactions"] = (429, "ASPSP_RATE_LIMIT_EXCEEDED")
+    failed, worked = bank.update(conn, api.client())
+    assert "limit" in failed.error and worked.added == 1
+    del api.errors["/accounts/uid-2/transactions"]
+    bank.update(conn, api.client())
+    assert api.requests[-2][2] == {"strategy": "longest"}  # it still needs its history
+
+
+def test_nothing_is_stored_when_a_later_page_is_bad(conn, api):
+    connect(conn, api)
+    api.payments["uid-1"] = [payment(str(date.today()), f"{n}.00") for n in range(1, 11)]
+    api.payments["uid-1"].append(payment(str(date.today()), "oops"))
+    assert "amount" in bank.update(conn, api.client())[1].error
+    assert count(conn) == 0
+
+
+def test_ended_access_asks_to_connect_again(conn, api):
+    connect(conn, api)
+    api.errors["/accounts/uid-1/transactions"] = (401, "EXPIRED_SESSION")
+    assert "connect" in bank.update(conn, api.client())[1].error.lower()
+
+
+def test_connecting_again_replaces_the_connection_and_keeps_payments(conn, api):
+    connect(conn, api)
+    api.payments["uid-1"] = [payment(str(date.today()))]
+    bank.update(conn, api.client())
+    connect(conn, api)
+    assert len(bank.connections(conn)) == 1
+    assert sum(r.added for r in bank.update(conn, api.client())) == 0
+    assert count(conn) == 1
+
+
+def test_disconnect_ends_access_and_keeps_payments(conn, api):
+    connect(conn, api)
+    api.payments["uid-1"] = [payment(str(date.today()))]
+    bank.update(conn, api.client())
+    bank.disconnect(conn, api.client(), BANK)
+    assert api.requests[-1][:2] == ("DELETE", "/sessions/session-1")
+    assert bank.connections(conn) == [] and count(conn) == 1
+
+
+@pytest.mark.parametrize("error, gone", [((404, "SESSION_DOES_NOT_EXIST"), True), ((500, None), False)])
+def test_disconnect_only_forgets_when_access_has_ended(conn, api, error, gone):
+    connect(conn, api)
+    api.errors["/sessions/session-1"] = error
+    if gone:
+        bank.disconnect(conn, api.client(), BANK)
+    else:
+        with pytest.raises(EnableBankingError):
+            bank.disconnect(conn, api.client(), BANK)
+    assert (bank.connections(conn) == []) == gone
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [httpx2.Response(502, text="<html>"), httpx2.Response(200, text="hi"), httpx2.Response(200, json={}),
+     httpx2.Response(200, json=[]), httpx2.ConnectError("secret detail")],
+)
+def test_strange_answers_give_a_clear_error(api, reply):
+    def answer(request):
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    client = EnableBanking(api.key_file, httpx2.MockTransport(answer))
+    with pytest.raises(EnableBankingError) as error:
+        client.banks()
+    assert "secret detail" not in str(error.value)
+
+
+def test_pages_that_never_end_are_stopped(api):
+    page = {"transactions": [], "continuation_key": "same"}
+    client = EnableBanking(api.key_file, httpx2.MockTransport(lambda r: httpx2.Response(200, json=page)))
+    with pytest.raises(EnableBankingError):
+        client.transactions("uid-1", None)
+
+
+def test_finding_the_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("FINANCES_KEY", raising=False)
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    with pytest.raises(EnableBankingError, match="No key"):
+        find_key()
+    folder = tmp_path / ".finances"
+    folder.mkdir()
+    key = folder / f"{APP_ID}.pem"
+    key.write_bytes(PEM)
+    assert find_key() == key
+    (folder / "other.pem").write_bytes(PEM)
+    with pytest.raises(EnableBankingError, match="more than one"):
+        find_key()
+    monkeypatch.setenv("FINANCES_KEY", str(key))
+    assert find_key() == key
+
+
+def test_unusable_key_files(tmp_path):
+    renamed = tmp_path / f"{APP_ID} (1).pem"
+    renamed.write_bytes(PEM)
+    broken = tmp_path / f"{APP_ID}.pem"
+    broken.write_text("not a key")
+    for path in (renamed, broken, tmp_path / "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee.pem"):
+        with pytest.raises(EnableBankingError):
+            EnableBanking(path)
