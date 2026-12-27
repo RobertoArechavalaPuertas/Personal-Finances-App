@@ -3,7 +3,7 @@
 {% block main %}
 <header class="month">
   <a href="/?month={{ previous }}" aria-label="Previous month">‹</a>
-  <h1>{{ title }}</h1>
+  <h1>{{ title.split()[0] }} <span class="year">{{ title.split()[1] }}</span></h1>
   <a href="/?month={{ next }}" aria-label="Next month">›</a>
 </header>
 
@@ -12,6 +12,8 @@
   <div><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
   <div><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
 </dl>
+
+<a class="button" href="/load">Track +</a>
 
 {% if not summary.transactions %}
 <p class="empty">

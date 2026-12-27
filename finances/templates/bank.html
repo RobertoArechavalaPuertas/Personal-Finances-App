@@ -23,8 +23,8 @@
   <h2>{{ c.bank }}</h2>
   <p>{{ c.accounts | join(", ") or "No accounts were shared." }}</p>
   <p class="date">
-    {{ "Last updated " ~ c.last_updated if c.last_updated else "Never updated" }}.
-    {% if c.expired %}Access has ended: connect it again.{% else %}Access until {{ c.valid_until.date() }}.{% endif %}
+    {% if c.last_updated %}Last updated <time>{{ c.last_updated }}</time>{% else %}Never updated{% endif %}.
+    {% if c.expired %}Access has ended: connect it again.{% else %}Access until <time>{{ c.valid_until.date() }}</time>.{% endif %}
   </p>
   <form method="post" action="/bank/disconnect">
     <input type="hidden" name="bank" value="{{ c.bank }}">

@@ -1,4 +1,6 @@
 <!doctype html>
+{% set path = request.url.path %}
+{% set sections = [("/", "Month"), ("/categories", "Categories"), ("/bank", "Bank"), ("/load", "Load data")] %}
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -7,7 +9,14 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <nav><a href="/">Month</a> <a href="/categories">Categories</a> <a href="/bank">Bank</a> <a href="/load">Load data</a></nav>
+  <nav>
+    <ul>
+      {% for address, name in sections %}
+      {% set current = path == address or (address != "/" and path.startswith(address)) %}
+      <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %}>{{ name }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
   <main>{% block main %}{% endblock %}</main>
 </body>
 </html>
