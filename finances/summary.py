@@ -50,6 +50,17 @@ class MonthSummary:
         return self.income - self.expenses
 
 
+def as_shown(row: sqlite3.Row, categorizer: Categorizer) -> MonthTransaction:
+    """A row of the transactions table, with its category."""
+    return MonthTransaction(
+        row["id"], row["booking_date"], row["account_name"], row["description"], row["payment_text"],
+        row["cents"] if row["direction"] == "CRDT" else -row["cents"],
+        categorizer.category_of(row["description"], row["category_id"], row["payment_text"]),
+        bool(merchant_of(row["description"])),
+        categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
+    )
+
+
 def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     """Summarize a month written as YYYY-MM."""
     categorizer = Categorizer(conn)
@@ -62,8 +73,8 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     moved = Counter()  # by direction
     not_counted = Counter()
     for row in rows:
-        signed = row["cents"] if row["direction"] == "CRDT" else -row["cents"]
-        category = categorizer.category_of(row["description"], row["category_id"], row["payment_text"])
+        transaction = as_shown(row, categorizer)
+        signed, category = transaction.signed_cents, transaction.category
         if category.kind == "income" or (category.kind == UNCATEGORIZED and signed > 0):
             income[category.name] += signed
         elif category.kind != "ignored":
@@ -73,11 +84,7 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
             not_counted[row["direction"]] += row["cents"]
         elif (category.kind, row["direction"]) in (("expense", "CRDT"), ("income", "DBIT")):
             set_off[category.name] += row["cents"]
-        transactions.append(MonthTransaction(
-            row["id"], row["booking_date"], row["account_name"], row["description"],
-            row["payment_text"], signed, category, bool(merchant_of(row["description"])),
-            categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
-        ))
+        transactions.append(transaction)
     return MonthSummary(
         income.most_common(), expenses.most_common(), transactions,
         moved["CRDT"], moved["DBIT"], not_counted["CRDT"], not_counted["DBIT"], set_off.most_common(),

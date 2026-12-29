@@ -185,8 +185,13 @@ def assign(
                 " ON CONFLICT (merchant) DO UPDATE SET category_id = excluded.category_id, choice_moved = 0",
                 (merchant, category_id),
             )
+            waiting = conn.execute("SELECT id, description FROM transactions WHERE is_new = 1").fetchall()
+            conn.executemany(
+                "UPDATE transactions SET is_new = 0 WHERE id = ?",
+                [(new["id"],) for new in waiting if merchant_of(new["description"]) == merchant],
+            )
         conn.execute(
-            "UPDATE transactions SET category_id = ?, choice_moved = 0 WHERE id = ?",
+            "UPDATE transactions SET category_id = ?, choice_moved = 0, is_new = 0 WHERE id = ?",
             (None if whole_merchant else category_id, transaction_id),
         )
 

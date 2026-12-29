@@ -1,9 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import chevron %}
 {% from "_filters.html" import sent %}
+{% from "_transaction.html" import transaction %}
 {% block title %}Dashboard{% endblock %}
 {% set month_name = filters.month.strftime("%B") %}
 {% block main %}
+{% if new_count %}
+<p class="message"><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>
+{% endif %}
+{% for problem in bank_problems %}
+<p class="message error" role="status">{{ problem }} <a href="/bank">Go to Bank</a></p>
+{% endfor %}
 <header class="month">
   <a href="{{ filters.previous.address }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
   <h1>{{ month_name }} <span class="light">{{ filters.month.year }}</span></h1>
@@ -50,39 +57,7 @@
   {% if transactions %}
   <ul class="card">
     {% for t in transactions %}
-    <li class="transaction" id="t{{ t.id }}">
-      <details>
-        <summary class="row">
-          <span class="what">
-            <span class="description">{{ t.description or "(no description)" }}</span>
-            <span class="category">{{ t.category.name }}</span>
-            {% if filters.review %}<span class="reason">{{ reasons[t.id] | join(". ") }}</span>{% endif %}
-          </span>
-          <span class="when">
-            <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
-            <span class="date">{{ t.booking_date[8:] | int }} {{ month_name[:3] }}</span>
-          </span>
-          {{ chevron() }}
-        </summary>
-        <form method="post" action="/assign">
-          <input type="hidden" name="transaction_id" value="{{ t.id }}">
-          {{ sent(filters) }}
-          <label for="c{{ t.id }}">Move to</label>
-          <select id="c{{ t.id }}" name="category_id">
-            {% for category in categories %}
-            <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
-            {% endfor %}
-          </select>
-          <div class="buttons">
-            {% if t.has_merchant %}
-            <button name="applies_to" value="merchant">All from this merchant</button>
-            {% endif %}
-            <button class="secondary" name="applies_to" value="payment">Only this one</button>
-          </div>
-        </form>
-        <p class="date">{% if t.payment_text and t.payment_text != t.description %}{{ t.payment_text }}<br>{% endif %}{{ t.account_name }}</p>
-      </details>
-    </li>
+    {{ transaction(t, categories, filters.values, reasons[t.id] if filters.review else []) }}
     {% endfor %}
   </ul>
   {% elif summary.transactions and filters.review %}

@@ -39,8 +39,15 @@ class StoreResult:
     already_there: int
 
 
-def store(conn: sqlite3.Connection, incoming: list[Transaction]) -> StoreResult:
-    """Add what is new and refresh what the bank changed, all or nothing."""
+def store(
+    conn: sqlite3.Connection,
+    incoming: list[Transaction],
+    is_news: Callable[[Transaction], bool] = lambda txn: False,
+) -> StoreResult:
+    """Add what is new and refresh what the bank changed, all or nothing.
+
+    Added payments for which `is_news` is true wait for the user to look at their category.
+    """
     added = 0
     by_account = defaultdict(list)
     for txn in incoming:
@@ -57,8 +64,9 @@ def store(conn: sqlite3.Connection, incoming: list[Transaction]) -> StoreResult:
                 )
             conn.executemany(
                 "INSERT INTO transactions (account, account_name, booking_date, cents,"
-                " direction, description, reference, payment_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [astuple(txn) for txn in new],
+                " direction, description, reference, payment_text, is_new)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(*astuple(txn), is_news(txn)) for txn in new],
             )
             added += len(new)
     return StoreResult(added, len(incoming) - added)

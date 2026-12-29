@@ -5,7 +5,10 @@ import pytest
 
 from finances import bank
 from finances.enable_banking import EnableBanking, EnableBankingError, find_key
-from tests.fake_enable_banking import APP_ID, BANK, CALLBACK, PEM, FakeEnableBanking, payment
+from finances.importers import parse_csv
+from finances.sample import sample_csv
+from finances.sync import store
+from tests.fake_enable_banking import APP_ID, BANK, CALLBACK, PEM, REAL_BANK, FakeEnableBanking, payment
 
 
 @pytest.fixture
@@ -15,6 +18,12 @@ def api(tmp_path):
 
 def connect(conn, api):
     bank.start(conn, api.client(), BANK)
+    bank.finish(conn, api.client(), "good-code", api.started["state"])
+
+
+def connect_real(conn, api):
+    api.environment = "PRODUCTION"
+    bank.start(conn, api.client(), REAL_BANK)
     bank.finish(conn, api.client(), "good-code", api.started["state"])
 
 
@@ -39,11 +48,57 @@ def test_access_never_lasts_longer_than_the_bank_allows(conn, api):
     assert valid_until < datetime.now(UTC) + timedelta(hours=1)
 
 
-def test_real_banks_are_refused_for_now(conn, api):
+def test_only_the_owners_real_bank_is_allowed(conn, api):
     api.environment = "PRODUCTION"
-    with pytest.raises(EnableBankingError, match="sandbox"):
-        bank.start(conn, api.client(), BANK)
+    assert bank.names(api.client()) == [REAL_BANK]
+    with pytest.raises(EnableBankingError, match="Bankinter"):
+        bank.start(conn, api.client(), "Bankinter")
     assert api.started is None
+    assert bank.start(conn, api.client(), REAL_BANK)
+
+
+def test_a_real_bank_needs_a_private_connection(conn, api):
+    api.environment = "PRODUCTION"
+    with pytest.raises(EnableBankingError, match="--phone"):
+        bank.start(conn, api.client(), REAL_BANK, allow_real=False)
+    assert api.started is None
+
+
+@pytest.mark.parametrize("before", ["file", "sandbox"])
+def test_real_payments_never_mix_with_others(conn, api, before):
+    if before == "file":
+        store(conn, parse_csv(sample_csv(date.today())).transactions)
+    else:
+        connect(conn, api)
+        bank.disconnect(conn, api.client(), BANK)  # even without payments: they may come back
+    api.environment = "PRODUCTION"
+    with pytest.raises(EnableBankingError, match="empty database"):
+        bank.start(conn, api.client(), REAL_BANK)
+
+
+def test_mixing_is_checked_again_when_coming_back(conn, api):
+    api.environment = "PRODUCTION"
+    bank.start(conn, api.client(), REAL_BANK)
+    store(conn, parse_csv(sample_csv(date.today())).transactions)
+    with pytest.raises(EnableBankingError, match="empty database"):
+        bank.finish(conn, api.client(), "good-code", api.started["state"])
+    assert ("POST", "/sessions") not in [r[:2] for r in api.requests]
+
+
+def test_the_sandbox_is_refused_after_a_real_bank(conn, api):
+    connect_real(conn, api)
+    bank.start(conn, api.client(), REAL_BANK)  # connecting it again is fine
+    api.environment = "SANDBOX"
+    with pytest.raises(EnableBankingError, match="empty database"):
+        bank.start(conn, api.client(), BANK)
+
+
+def test_returns_to_the_address_in_use(conn, api):
+    private = "https://mac.tail1.ts.net/bank/callback"
+    api.redirect_urls = [CALLBACK, private]
+    for host, expected in (("mac.tail1.ts.net", private), ("localhost:8000", CALLBACK), ("other", CALLBACK)):
+        bank.start(conn, api.client(), BANK, host=host)
+        assert api.started["redirect_url"] == expected
 
 
 def test_unknown_bank_and_missing_return_address(conn, api):

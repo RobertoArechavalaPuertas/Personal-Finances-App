@@ -7,8 +7,9 @@ See where my money goes, from my phone, without typing expenses by hand. One use
 I only choose its category.
 
 ## What it does today
-- Connects to a bank through Enable Banking, sandbox only for now, and brings its payments when I press
-  "Update payments".
+- Connects to a bank through Enable Banking: its sandbox, or Kutxabank. It brings the payments every 6 hours while the app is
+  open, and when I press "Update payments".
+- Lists new payments with a suggested category, for me to confirm or change.
 - Loads transactions from a CSV or an Enable Banking JSON file. Everything is in EUR.
 - Lets me create, rename and delete categories from the app. Deleting one moves its payments to another I choose.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
@@ -26,6 +27,7 @@ I only choose its category.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
+- **New payments**: the ones to classify, of any month. Reached from the dashboard.
 - **Edit categories**: rename, change how each one counts, delete. Reached from the category dropdown.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
@@ -60,12 +62,22 @@ The dashboard counts them each month and lists them with the reason. It only war
 Choosing a category by hand, for the payment or its merchant, ends the last three. If I then delete that category, or change how it counts, they can
 appear again until I confirm the category.
 
+## New payments
+A payment that an update brings is "to classify" until I choose its category, or accept the suggestion. These don't ask:
+- the history of the first load;
+- payments to a merchant whose category I already chose; and
+- payments more than 14 days older than the latest one I had: that is history the bank didn't give before.
+
+They count in the month from the start, with the suggested category. Enable Banking does not announce payments, so they
+are never instant, and only booked ones appear.
+
 ## Files or a bank, not both
 A CSV names an account in its own words and the bank by an identifier, so the same payment from both would count twice.
 - With a bank connected, or payments from one, CSV files and the sample can't be loaded. Enable Banking JSON files can:
   they use the bank's identifier.
 - With payments from a CSV or the sample, JSON files can't be loaded.
-- Before connecting a bank where there are payments from files, the app warns and suggests an empty database.
+- Real and sandbox payments never share a database, and a database with a real bank takes no files.
+- Before connecting a sandbox bank where there are payments from files, the app warns and suggests an empty database.
 
 ## What counts as the same merchant
 Case, accents, and shop or receipt numbers are ignored, unless only the number tells who it was: "BIZUM 600111222". For known names (Mercadona), all shops are one
@@ -82,6 +94,9 @@ Known limit: if two identical payments on one day come in separate files, each h
 unless both the reference and the text differ.
 
 ## How updates work
+- The app asks the bank by itself 6 hours after the last time, counting the times I press the button. If the app was
+  closed or the computer asleep, it asks as soon as it is back.
+- If an update fails, or the access ends within a week, the dashboard says so.
 - The first update asks for the longest history the bank gives. Later ones read again from 14 days before the last
   update, to pick up corrections.
 - Many banks only give the last 90 days. After a longer time without updating, the app takes what there is and says
@@ -93,9 +108,6 @@ unless both the reference and the text differ.
   bank from the app, knowing that its access may stay open until it expires.
 
 ## Not yet
-- Automatic updates
-- Connecting to Kutxabank, my bank. Enable Banking
-  [lists Kutxabank](https://enablebanking.com/docs/markets/es/): access is approved in the Kutxabank app.
-- Notifications
-- Use away from home
+- Notifications on the phone
+- Updates while my computer is off
 - Other currencies, budgets, editing a payment's date, amount or text

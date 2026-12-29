@@ -12,6 +12,8 @@
 </p>
 {% endfor %}
 
+{% if results and new_count %}<p><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>{% endif %}
+
 {% if key_problem %}
 <div class="message">
   <p>{{ key_problem }}</p>
@@ -26,6 +28,11 @@
 <section class="card connection">
   <h2>{{ c.bank }}</h2>
   <p>{{ c.accounts | join(", ") or "No accounts were shared." }}</p>
+  {% if real_bank and not c.accounts %}
+  <p>In Enable Banking's control panel, press "Activate by linking accounts" for every account you want to see here.
+  Then connect the bank again.</p>
+  {% endif %}
+  {% if c.problem and not results %}<p class="problem">{{ c.problem }}</p>{% endif %}
   <p class="date">
     {% if c.last_updated %}Last updated <time>{{ c.last_updated }}</time>{% else %}Never updated{% endif %}.
     {% if c.expired %}Access has ended: connect it again.{% else %}Access until <time>{{ c.valid_until.date() }}</time>.{% endif %}
@@ -47,7 +54,7 @@
 
 {% if connections %}
 <form method="post" action="/bank/update"><button>Update payments</button></form>
-<p class="date">Many banks allow about four updates a day.</p>
+<p class="date">While the app is open, it also asks by itself every 6 hours. Many banks allow about four updates a day.</p>
 {% endif %}
 {% if not key_problem %}<p><a href="/bank/new">Connect a bank</a></p>{% endif %}
 {% endblock %}

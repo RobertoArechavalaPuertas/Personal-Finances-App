@@ -1,25 +1,47 @@
-"""Start the app: python -m finances [--phone]"""
+"""Start the app: python -m finances [--private | --phone]"""
 
 import argparse
 import os
 import secrets
 import socket
+import sqlite3
 
 import uvicorn
 
+from finances import backup, db, private
+from finances.origins import uses_a_real_bank
 from finances.web import create_app
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m finances")
-    parser.add_argument("--phone", action="store_true",
-                        help="allow devices on the same Wi-Fi, protected by a password")
+    others = parser.add_mutually_exclusive_group()
+    others.add_argument("--private", action="store_true",
+                        help="allow your own devices, encrypted, through Tailscale")
+    others.add_argument("--phone", action="store_true",
+                        help="allow devices on the same Wi-Fi with a password, not encrypted: fake data only")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
-    password = None
+    path = os.environ.get("FINANCES_DB", "data/finances.db")
+    try:
+        backup.daily(path)  # before a new version changes any table
+    except (OSError, sqlite3.Error) as error:
+        print(f"\n  Today's backup could not be made: {error}")
+
+    password = access = None
     host = "127.0.0.1"
-    if args.phone:
+    if args.private:
+        try:
+            access = private.find()
+        except private.PrivateAccessError as error:
+            parser.exit(1, f"\n  {error}\n")
+        print(f"\n  On your devices, open: https://{access.host}")
+        print(f"  The first time, also run: tailscale serve --bg {args.port}\n")
+    elif args.phone:
+        if _has_real_payments(path):
+            parser.exit(1, "\n  This database has your real payments, and --phone is not encrypted."
+                           " Use --private. See the README.\n")
         host = "0.0.0.0"
         password = os.environ.get("FINANCES_PASSWORD")
         print(f"\n  On your phone, open: http://{_wifi_address()}:{args.port}")
@@ -31,8 +53,16 @@ def main() -> None:
             print(f"  Password (new each start): {password}\n")
     else:
         print(f"\n  Open: http://localhost:{args.port}\n")
-    app = create_app(os.environ.get("FINANCES_DB", "data/finances.db"), password)
+    app = create_app(path, password, private=access)
     uvicorn.run(app, host=host, port=args.port, log_level="warning")
+
+
+def _has_real_payments(path: str) -> bool:
+    conn = db.connect(path)
+    try:
+        return uses_a_real_bank(conn)
+    finally:
+        conn.close()
 
 
 def _wifi_address() -> str:

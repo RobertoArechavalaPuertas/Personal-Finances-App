@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_transaction.html" import transaction %}
+{% block title %}New payments{% endblock %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<h1>New payments</h1>
+{% if transactions %}
+<p>Each one already has a suggested category. Change it if it is wrong.</p>
+<ul class="card">
+  {% for t in transactions %}
+  {{ transaction(t, categories, {"back": "new"}, open=loop.first) }}
+  {% endfor %}
+</ul>
+{% if transactions | rejectattr("category.kind", "equalto", uncategorized) | list %}
+<form class="confirm" method="post" action="/new/confirm">
+  <input type="hidden" name="up_to" value="{{ transactions | map(attribute="id") | max }}">
+  <button class="secondary">The suggestions are right</button>
+  <p class="date">Payments in Uncategorized stay here until you choose.</p>
+</form>
+{% endif %}
+{% else %}
+<p>Nothing new to classify.</p>
+{% endif %}
+<p><a href="/dashboard">Back to the dashboard</a></p>
+{% endblock %}

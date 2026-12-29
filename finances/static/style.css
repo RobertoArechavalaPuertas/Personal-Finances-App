@@ -167,6 +167,9 @@ details > form + form { border-top: 1px solid var(--line); padding-top: 1rem; }
 details > p { padding-top: 0; }
 .message { padding: .8rem 1rem; border: 1px solid var(--stone); border-radius: .625rem; }
 .message.error { border-color: var(--error); color: var(--error); }
+.problem { color: var(--error); }
+.confirm { margin-top: 1rem; }
+.confirm p { margin: .5rem 0 0; }
 .connection { padding: 0 1rem 1rem; margin: 1rem 0; }
 .connection h2 { margin-top: 1rem; }
 

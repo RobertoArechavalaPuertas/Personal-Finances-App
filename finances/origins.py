@@ -24,6 +24,15 @@ def file_payments(conn: sqlite3.Connection) -> FilePayments | None:
     return FilePayments(sum(row[1] for row in rows), [row[0] for row in rows]) if rows else None
 
 
+def uses_a_real_bank(conn: sqlite3.Connection) -> bool:
+    return "PRODUCTION" in environments_used(conn)
+
+
+def environments_used(conn: sqlite3.Connection) -> set[str]:
+    """Whether payments may have come from the sandbox, from real banks, or neither."""
+    return {row[0] for row in conn.execute("SELECT environment FROM environments_used")}
+
+
 def uses_a_bank(conn: sqlite3.Connection) -> bool:
     """Whether a bank is connected, or was: its payments stay after disconnecting."""
     return bool(conn.execute(

@@ -11,6 +11,10 @@
   <a href="/dashboard">See this month</a>
 </p>
 {% endif %}
+{% if real_bank %}
+<p>This database is only for your real bank, so no files can be loaded. To try the app with other data, start it with
+another database: see "Start with an empty database" in the README.</p>
+{% else %}
 {% if uses_a_bank %}
 <div class="message">
   <p>This app already uses a bank, so CSV files and sample data can't be loaded. A file and the bank name the
@@ -36,4 +40,5 @@
 </form>
 {% endif %}
 <p class="date">Loading the same data again never creates duplicates.</p>
+{% endif %}
 {% endblock %}

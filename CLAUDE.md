@@ -4,7 +4,8 @@ Single-user app: load bank transactions, categorize them, show the month on a ph
 Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data, keys or access.
 
 ## Rules
-- Fake or sandbox data only, until the owner says otherwise. Never commit real data, keys or databases.
+- Work and test with fake or sandbox data only. The owner connects their real bank themselves, on their computer:
+  never ask to see that data. Never commit real data, keys or databases.
 - Never ask for a key in chat. Never deploy or expose anything publicly without asking.
 - Bank access is read-only: no payment code.
 - Totals come only from the bank's payments. Nothing may create or delete a payment, or edit its amount, date or
@@ -14,7 +15,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 
 ## Commands
 - Setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`
-- Run: `.venv/bin/python -m finances` (`--phone` for the local Wi-Fi)
+- Run: `.venv/bin/python -m finances` (`--private` through Tailscale; `--phone` for the local Wi-Fi, fake data only)
 - Before saying "done": use the `verify` skill.
 
 ## Where things are
@@ -27,12 +28,16 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/origins.py`: telling payments from files and from a bank apart
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
+- `finances/updater.py`: asking the bank every 6 hours while the app is open
+- `finances/inbox.py`: new payments waiting for the user to look at their category
+- `finances/backup.py`: a copy of the database a day
+- `finances/private.py`: access from the owner's devices through Tailscale
 - `finances/filters.py`: the dashboard's month, category and review list, read from the web address
 - `finances/web.py`: pages and access checks
 
 ## Pages
 - `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
-  `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
+  `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
@@ -44,6 +49,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
 - `description` is the other party, and names the merchant. `payment_text` is what the payment says. Rules read both.
 - `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.
+- A database has sandbox or real payments, never both: `environments_used`. Real banks are listed in `bank.REAL_BANKS`.
+- `checked_at` is written before asking the bank, so a restart never asks more than the bank allows.
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.

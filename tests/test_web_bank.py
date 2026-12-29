@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date
 
 import pytest
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from finances.enable_banking import EnableBankingError
 from finances.web import create_app
-from tests.fake_enable_banking import BANK, CALLBACK, FakeEnableBanking, payment
+from tests.fake_enable_banking import BANK, CALLBACK, REAL_BANK, FakeEnableBanking, payment
 
 
 @pytest.fixture
@@ -182,3 +183,76 @@ def test_with_both_origins_nothing_more_can_be_loaded(client, api):
     client.get(f"{CALLBACK}?state={api.started['state']}&code=good-code")
     page = client.get("/load").text
     assert "can't be loaded either" in page and 'type="file"' not in page
+
+
+def connect_real(client, api):
+    api.environment = "PRODUCTION"
+    client.post("/bank/connect", data={"bank": REAL_BANK})
+    return client.get(f"{CALLBACK}?state={api.started['state']}&code=good-code").text
+
+
+def test_a_real_bank_blocks_every_file(client, api):
+    assert "Nómina" in connect_real(client, api)
+    page = client.get("/load").text
+    assert "your real bank" in page and 'type="file"' not in page and "Load sample data" not in page
+    export = json.dumps({"accounts": [{
+        "info": {"identification_hash": "hash-1"}, "transactions": [payment("2026-01-05")],
+    }]})
+    for response in (load(client), load(client, "a.json", export), client.post("/load-sample")):
+        assert response.status_code == 400 and "Nothing was loaded." in response.text
+
+
+def test_a_real_bank_is_refused_over_the_wifi(tmp_path, api):
+    client = TestClient(
+        create_app(tmp_path / "phone.db", "secret", api.client), base_url="http://192.168.1.2:8000",
+        headers={"authorization": "Basic bWU6c2VjcmV0"},
+    )
+    api.environment = "PRODUCTION"
+    assert "--phone" in client.post("/bank/connect", data={"bank": REAL_BANK}).text and api.started is None
+
+
+def test_a_real_application_without_linked_accounts_is_explained(client, api):
+    original = api.data
+    api.data = lambda request, path: (
+        original(request, path) | {"accounts": []} if path == "/sessions" else original(request, path)
+    )
+    assert "Activate by linking accounts" in connect_real(client, api)
+
+
+def test_classify_new_payments(client, api):
+    client.get(start(client, api))
+    api.payments["uid-1"] = [payment(str(date.today()), "1.00", creditor={"name": "OLD"})]
+    client.post("/bank/update")
+    assert "to classify" not in client.get("/dashboard").text
+    assert "Nothing new to classify." in client.get("/new").text
+
+    api.payments["uid-1"] += [
+        payment(str(date.today()), "2.00", creditor={"name": "LIDL"}),
+        payment(str(date.today()), "3.00", creditor={"name": "KIOSCO"}),
+    ]
+    assert 'href="/new"' in client.post("/bank/update").text
+    # In any month: it is about payments, not about the month on screen.
+    assert '<a href="/new">2 new payments to classify</a>' in client.get("/dashboard?month=2020-01").text
+    page = client.get("/new").text
+    assert re.findall(r'<span class="description">(.*?)</span>', page) == ["KIOSCO", "LIDL"]
+    assert 'aria-current="page"' in page and "Dashboard" in page
+
+    form = re.search(r'<form method="post" action="/assign">.*?</form>', page, re.S)[0]
+    sent = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', form))
+    leisure = re.search(r'<option value="(\d+)"[^>]*>Leisure</option>', form)[1]
+    response = client.post(
+        "/assign", data=sent | {"category_id": leisure, "applies_to": "payment"}, follow_redirects=False
+    )
+    assert response.headers["location"] == "/new"
+    page = client.get("/new").text
+    up_to = re.search(r'name="up_to" value="(\d+)"', page)[1]
+    assert "Nothing new to classify." in client.post("/new/confirm", data={"up_to": up_to}).text
+
+
+def test_the_dashboard_says_when_the_bank_needs_attention(client, api):
+    client.get(start(client, api))
+    assert 'class="message error"' not in client.get("/dashboard").text
+    api.errors["/accounts/uid-1/transactions"] = (401, "EXPIRED_SESSION")
+    client.post("/bank/update")
+    page = client.get("/dashboard").text
+    assert 'class="message error"' in page and "Connect it again" in page

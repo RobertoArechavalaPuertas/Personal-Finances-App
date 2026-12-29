@@ -6,15 +6,20 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 
+from finances import inbox
 from finances.enable_banking import (
-    PERIOD_NOT_AVAILABLE, SESSION_ENDED, EnableBanking, EnableBankingError,
+    PERIOD_NOT_AVAILABLE, SESSION_ENDED, Bank, EnableBanking, EnableBankingError,
 )
 from finances.importers import ImportFileError, parse_bank_payments
+from finances.origins import environments_used
 from finances.sync import store
 
 CALLBACK_PATH = "/bank/callback"
-# Real banks wait until the owner has tried the sandbox. See docs/SECURITY.md.
-ALLOWED_ENVIRONMENTS = ("SANDBOX",)
+# The only real banks allowed, by their name in Enable Banking. See docs/SECURITY.md.
+REAL_BANKS = ("Kutxabank",)
+# Banks allow about four automatic questions a day.
+TIME_BETWEEN_UPDATES = timedelta(hours=6)
+WARN_BEFORE_ACCESS_ENDS = timedelta(days=7)
 MAX_ACCESS = timedelta(days=180)
 TIME_TO_RETURN = timedelta(hours=1)
 # Banks correct recent payments, so every update reads these days again.
@@ -27,10 +32,22 @@ class Connection:
     valid_until: datetime
     accounts: list[str]
     last_updated: str | None  # of the account that is most behind
+    error: str | None = None  # of the last time the bank was asked
 
     @property
     def expired(self) -> bool:
         return self.valid_until <= datetime.now(UTC)
+
+    @property
+    def problem(self) -> str | None:
+        """What the user should do something about."""
+        if self.expired:
+            return f"Access to {self.bank} has ended. Connect it again."
+        if self.error:
+            return f"{self.bank} could not be updated. {self.error}"
+        if self.valid_until <= datetime.now(UTC) + WARN_BEFORE_ACCESS_ENDS:
+            return f"Access to {self.bank} ends on {self.valid_until.date()}. Connect it again to renew it."
+        return None
 
 
 @dataclass(frozen=True)
@@ -45,20 +62,36 @@ class AccountUpdate:
     error: str | None = None
 
 
-def start(conn: sqlite3.Connection, client: EnableBanking, bank_name: str) -> str:
-    """Return the web address where the user gives permission to read this bank."""
+def names(client: EnableBanking) -> list[str]:
+    """The banks that can be connected."""
+    return sorted({b.name for b in _allowed(client, client.application()[0])}, key=str.casefold)
+
+
+def _allowed(client: EnableBanking, environment: str) -> list[Bank]:
+    if environment not in ("SANDBOX", "PRODUCTION"):
+        raise EnableBankingError(f"Unknown Enable Banking environment: {environment!r}.")
+    return [b for b in client.banks() if environment == "SANDBOX" or b.name in REAL_BANKS]
+
+
+def start(
+    conn: sqlite3.Connection, client: EnableBanking, bank_name: str, host: str = "", allow_real: bool = True
+) -> str:
+    """Return the web address where the user gives permission to read this bank.
+
+    `host` is where the user has the app open, to come back to the same place if possible.
+    """
     environment, addresses = client.application()
-    if environment not in ALLOWED_ENVIRONMENTS:
-        raise EnableBankingError("Only sandbox applications are allowed for now, not real banks.")
-    return_address = next(
-        (a for a in addresses if isinstance(a, str) and urlsplit(a).path == CALLBACK_PATH), None
-    )
+    if environment != "SANDBOX" and not allow_real:
+        raise EnableBankingError("A real bank can't be used with --phone, because it is not encrypted. See the README.")
+    _check_no_mix(conn, environment)
+    ours = [a for a in addresses if isinstance(a, str) and urlsplit(a).path == CALLBACK_PATH]
+    return_address = next((a for a in ours if urlsplit(a).netloc == host), ours[0] if ours else None)
     if return_address is None:
         raise EnableBankingError(
             f"Add http://localhost:8000{CALLBACK_PATH} to the redirect URLs of your"
             " Enable Banking application."
         )
-    bank = next((b for b in client.banks() if b.name == bank_name), None)
+    bank = next((b for b in _allowed(client, environment) if b.name == bank_name), None)
     if bank is None:
         raise EnableBankingError(f"{bank_name!r} is not available.")
 
@@ -74,10 +107,22 @@ def start(conn: sqlite3.Connection, client: EnableBanking, bank_name: str) -> st
             ((now - TIME_TO_RETURN).isoformat(),),
         )
         conn.execute(
-            "INSERT INTO pending_connections VALUES (?, ?, ?, ?)",
-            (state, bank.name, valid_until.isoformat(), now.isoformat()),
+            "INSERT INTO pending_connections (state, bank, valid_until, started_at, environment)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (state, bank.name, valid_until.isoformat(), now.isoformat(), environment),
         )
     return address
+
+
+def _check_no_mix(conn: sqlite3.Connection, environment: str) -> None:
+    """Real and fake payments must never be in the same database."""
+    used = environments_used(conn)
+    has_payments = conn.execute("SELECT EXISTS (SELECT 1 FROM transactions)").fetchone()[0]
+    if used - {environment} or (environment == "PRODUCTION" and not used and has_payments):
+        raise EnableBankingError(
+            "This database has other data, and real and fake payments must not mix."
+            ' Follow "Start with an empty database" in the README. Nothing was changed.'
+        )
 
 
 def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: str) -> str | None:
@@ -89,16 +134,18 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
     with conn:  # each start can be finished only once
         started = conn.execute(
             "DELETE FROM pending_connections WHERE state = ? AND started_at >= ?"
-            " RETURNING bank, valid_until",
+            " RETURNING bank, valid_until, environment",
             (state, oldest),
         ).fetchone()
     if started is None:
         raise EnableBankingError("This connection was already used, or took too long. Start again.")
+    _check_no_mix(conn, started["environment"])
     session = client.open_session(code)
     before = conn.execute(
         "SELECT session_id, valid_until FROM bank_connections WHERE bank = ?", (started["bank"],)
     ).fetchone()
     with conn:
+        conn.execute("INSERT OR IGNORE INTO environments_used VALUES (?)", (started["environment"],))
         conn.execute("DELETE FROM bank_connections WHERE bank = ?", (started["bank"],))
         conn.execute(
             "INSERT INTO bank_connections VALUES (?, ?, ?)",
@@ -124,7 +171,7 @@ def connections(conn: sqlite3.Connection) -> list[Connection]:
     result = []
     for row in conn.execute("SELECT * FROM bank_connections ORDER BY bank").fetchall():
         accounts = conn.execute(
-            "SELECT name, last_updated FROM bank_accounts WHERE bank = ? ORDER BY name, account",
+            "SELECT name, last_updated, problem FROM bank_accounts WHERE bank = ? ORDER BY name, account",
             (row["bank"],),
         ).fetchall()
         updates = [a["last_updated"] for a in accounts]
@@ -133,13 +180,35 @@ def connections(conn: sqlite3.Connection) -> list[Connection]:
             datetime.fromisoformat(row["valid_until"]),
             [a["name"] for a in accounts],
             min(updates) if updates and None not in updates else None,
+            next((a["problem"] for a in accounts if a["problem"]), None),
         ))
     return result
 
 
-def update(conn: sqlite3.Connection, client: EnableBanking) -> list[AccountUpdate]:
-    """Bring new payments from every connected account. One failing doesn't stop the rest."""
-    accounts = conn.execute("SELECT * FROM bank_accounts ORDER BY bank, name, account").fetchall()
+def due(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The accounts that can be asked again without the user."""
+    before = (datetime.now(UTC) - TIME_BETWEEN_UPDATES).isoformat()
+    return conn.execute(
+        "SELECT * FROM bank_accounts WHERE checked_at IS NULL OR checked_at <= ? ORDER BY bank, name, account",
+        (before,),
+    ).fetchall()
+
+
+def note_problem(conn: sqlite3.Connection, accounts: list[sqlite3.Row], problem: str | None) -> None:
+    """Remember that the bank was asked just now, and what went wrong."""
+    with conn:
+        conn.executemany(
+            "UPDATE bank_accounts SET checked_at = ?, problem = ? WHERE bank = ? AND account = ?",
+            [(datetime.now(UTC).isoformat(), problem, a["bank"], a["account"]) for a in accounts],
+        )
+
+
+def update(
+    conn: sqlite3.Connection, client: EnableBanking, accounts: list[sqlite3.Row] | None = None
+) -> list[AccountUpdate]:
+    """Bring new payments, from every account unless told which. One failing doesn't stop the rest."""
+    if accounts is None:
+        accounts = conn.execute("SELECT * FROM bank_accounts ORDER BY bank, name, account").fetchall()
     return [_update_account(conn, client, account) for account in accounts]
 
 
@@ -147,14 +216,16 @@ def _update_account(
     conn: sqlite3.Connection, client: EnableBanking, row: sqlite3.Row
 ) -> AccountUpdate:
     today = date.today()
+    note_problem(conn, [row], None)  # before asking: a question counts even if the app stops here
     # The first time, right after giving permission, banks share the most history.
     since = row["last_updated"] and date.fromisoformat(row["last_updated"]) - DAYS_READ_AGAIN
     try:
         items, cut = _transactions(client, row["uid"], since)
         parsed = parse_bank_payments(items, row["account"], row["name"])
     except (EnableBankingError, ImportFileError) as error:
+        note_problem(conn, [row], str(error))
         return AccountUpdate(row["bank"], row["name"], error=str(error))
-    result = store(conn, parsed.transactions)
+    result = store(conn, parsed.transactions, inbox.is_news(conn, row["account"]))
     # Nothing is missing if the payments still go back to the last update.
     reached = any(t.booking_date <= row["last_updated"] for t in parsed.transactions) if cut else True
     with conn:

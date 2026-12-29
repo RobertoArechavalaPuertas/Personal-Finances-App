@@ -4,7 +4,8 @@ import base64
 import binascii
 import secrets
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
@@ -15,16 +16,18 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from finances import bank, categories, db
+from finances import bank, categories, db, inbox
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
 from finances.filters import Filters, read_filters
 from finances.importers import ImportFileError, parse
-from finances.origins import file_payments, uses_a_bank
+from finances.origins import file_payments, uses_a_bank, uses_a_real_bank
+from finances.private import PrivateAccess, is_forwarded
 from finances.review import to_review
 from finances.sample import sample_csv
 from finances.summary import month_summary
 from finances.sync import store
+from finances.updater import Updater
 
 HERE = Path(__file__).parent
 OptionalText = Annotated[str, Form()]
@@ -43,6 +46,11 @@ def money(cents: int) -> str:
     return f"{'−' if cents < 0 else ''}€{abs(cents) // 100:,}.{abs(cents) % 100:02}"
 
 
+def short_date(day: str) -> str:
+    booked = date.fromisoformat(day)
+    return f"{booked.day} {booked:%b}"
+
+
 def asked_filters(month: str = "", category: str = "", show: str = "") -> FilterValues:
     return month, category, show
 
@@ -59,6 +67,7 @@ Sent = Annotated[FilterValues, Depends(sent_filters)]
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["money"] = money
+templates.env.filters["short_date"] = short_date
 templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
 
 
@@ -66,14 +75,23 @@ def create_app(
     db_path: str | Path,
     password: str | None = None,
     open_bank_client: Callable[[], EnableBanking] = open_client,
+    private: PrivateAccess | None = None,
 ) -> FastAPI:
-    """Without a password, the app only answers to addresses of this computer."""
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    """Without a password or private access, the app only answers to this computer."""
+    updater = Updater(db_path, open_bank_client)
+
+    @asynccontextmanager
+    async def while_open(app: FastAPI) -> AsyncIterator[None]:
+        updater.start()
+        yield
+        updater.stop()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=while_open)
     app.mount("/static", StaticFiles(directory=HERE / "static"))
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        response = _refusal(request, password) or await call_next(request)
+        response = _refusal(request, password, private) or await call_next(request)
         response.headers.update(SECURITY_HEADERS)
         return response
 
@@ -104,7 +122,22 @@ def create_app(
             "transactions": filters.apply(summary.transactions, reasons),
             "latest": latest and filters.in_month(latest[:7]),
             "categories": categories.all_categories(conn),
+            "new_count": inbox.count(conn),
+            "bank_problems": [c.problem for c in bank.connections(conn) if c.problem],
         })
+
+    @app.get("/new")
+    def show_new_payments(request: Request, conn: Conn):
+        return templates.TemplateResponse(request, "new.html", {
+            "transactions": inbox.new_payments(conn),
+            "categories": categories.all_categories(conn),
+            "uncategorized": UNCATEGORIZED,
+        })
+
+    @app.post("/new/confirm")
+    def confirm_new_payments(conn: Conn, up_to: Annotated[int, Form()]):
+        inbox.confirm(conn, up_to)
+        return RedirectResponse("/new", 303)
 
     @app.post("/assign")
     def assign_category(
@@ -113,11 +146,14 @@ def create_app(
         category_id: Annotated[int, Form()],
         applies_to: Annotated[Literal["payment", "merchant"], Form()],
         sent: Sent,
+        back: OptionalText = "",
     ):
         try:
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
+        if back == "new":
+            return RedirectResponse("/new", 303)
         filters = _filters(conn, sent)
         still_listed = not filters.review and (
             filters.category is None or filters.category.id == category_id
@@ -171,7 +207,8 @@ def create_app(
             key_problem = str(error)
         return templates.TemplateResponse(request, "bank.html", {
             "connections": bank.connections(conn), "key_problem": key_problem,
-            "file_payments": file_payments(conn), **shown,
+            "file_payments": file_payments(conn), "new_count": inbox.count(conn),
+            "real_bank": uses_a_real_bank(conn), **shown,
         }, status_code=status)
 
     @app.get("/bank")
@@ -182,7 +219,7 @@ def create_app(
     def choose_bank(request: Request, conn: Conn):
         try:
             with open_bank_client() as client:
-                names = sorted({b.name for b in client.banks()}, key=str.casefold)
+                names = bank.names(client)
         except EnableBankingError as error:
             return bank_page(request, conn, 502, error=str(error))
         return templates.TemplateResponse(
@@ -202,7 +239,9 @@ def create_app(
             )
         try:
             with open_bank_client() as client:
-                address = bank.start(conn, client, bank_name)
+                address = bank.start(
+                    conn, client, bank_name, request.headers.get("host", ""), allow_real=password is None
+                )
         except EnableBankingError as error:
             return bank_page(request, conn, 502, error=str(error))
         # A link, not a redirect: the security policy stops forms from leading to other sites.
@@ -242,8 +281,7 @@ def create_app(
     @app.post("/bank/update")
     def update_bank(request: Request, conn: Conn):
         try:
-            with open_bank_client() as client:
-                results = bank.update(conn, client)
+            results = updater.update_now(conn)
         except EnableBankingError as error:
             return bank_page(request, conn, 502, error=str(error))
         return bank_page(request, conn, results=results)
@@ -299,6 +337,8 @@ def _edit_categories(
 
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):
+    if uses_a_real_bank(conn):
+        return _load_error(request, conn, "Nothing was loaded. This database is only for your real bank.")
     is_from_a_bank = filename.lower().endswith(".json")
     if uses_a_bank(conn) and not is_from_a_bank:
         return _load_error(request, conn, "Nothing was loaded. This app already uses a bank.")
@@ -321,16 +361,20 @@ def _load_error(request: Request, conn: sqlite3.Connection, message: str):
 
 def _load_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
     return templates.TemplateResponse(request, "load.html", {
-        "uses_a_bank": uses_a_bank(conn), "has_file_payments": bool(file_payments(conn)), **shown,
+        "uses_a_bank": uses_a_bank(conn), "real_bank": uses_a_real_bank(conn),
+        "has_file_payments": bool(file_payments(conn)), **shown,
     }, status_code=status)
 
 
-def _refusal(request: Request, password: str | None):
+def _refusal(request: Request, password: str | None, private: PrivateAccess | None):
     """Return an error response for a request that must not go through, or None."""
     host = request.headers.get("host", "")
-    if password is None:
-        if urlsplit(f"//{host}").hostname not in ("localhost", "127.0.0.1"):
-            return PlainTextResponse("Start the app with --phone to use it from other devices.", 400)
+    if private is not None and is_forwarded(request.headers):
+        if not private.allows(request.headers):
+            return PlainTextResponse("Only the owner's devices can open this.", 403)
+    elif password is None:
+        if is_forwarded(request.headers) or urlsplit(f"//{host}").hostname not in ("localhost", "127.0.0.1"):
+            return PlainTextResponse("To use the app from other devices, see the README.", 400)
     elif not _password_is_right(request.headers.get("authorization", ""), password):
         return PlainTextResponse(
             "Password needed.", 401, {"WWW-Authenticate": 'Basic realm="Finances", charset="UTF-8"'}

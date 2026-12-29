@@ -12,6 +12,7 @@ from finances.enable_banking import EnableBanking
 APP_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 CALLBACK = "http://localhost:8000/bank/callback"
 BANK = "Mock ASPSP"
+REAL_BANK = "Kutxabank"
 
 _key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = _key.private_bytes(
@@ -72,7 +73,10 @@ class FakeEnableBanking:
             return {"environment": self.environment, "redirect_urls": self.redirect_urls, "active": True}
         if path == "/aspsps":
             assert dict(request.url.params) == {"country": "ES", "psu_type": "personal", "service": "AIS"}
-            return {"aspsps": [{"name": BANK, "country": "ES", "maximum_consent_validity": self.max_validity}]}
+            names = [BANK] if self.environment == "SANDBOX" else ["Bankinter", REAL_BANK]
+            return {"aspsps": [
+                {"name": name, "country": "ES", "maximum_consent_validity": self.max_validity} for name in names
+            ]}
         if path == "/auth":
             self.started = json.loads(request.content)
             return {"url": "https://auth.enablebanking.com/start", "authorization_id": "x"}

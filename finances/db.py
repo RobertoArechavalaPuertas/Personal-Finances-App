@@ -82,8 +82,21 @@ PAYMENT_TEXT_AND_MOVED_CHOICES = [
     "ALTER TABLE merchant_categories ADD COLUMN choice_moved INTEGER NOT NULL DEFAULT 0",
 ]
 
+AUTOMATIC_UPDATES = [
+    # 1 while a payment waits for the user to confirm or change its category.
+    "ALTER TABLE transactions ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0",
+    # When the bank was last asked, whatever it answered, and what went wrong.
+    "ALTER TABLE bank_accounts ADD COLUMN checked_at TEXT",
+    "ALTER TABLE bank_accounts ADD COLUMN problem TEXT",
+    "ALTER TABLE pending_connections ADD COLUMN environment TEXT NOT NULL DEFAULT 'SANDBOX'",
+    # SANDBOX or PRODUCTION, from the first connection on. A database never has both.
+    "CREATE TABLE environments_used (environment TEXT PRIMARY KEY)",
+    "INSERT INTO environments_used SELECT 'SANDBOX' WHERE EXISTS (SELECT 1 FROM bank_connections)",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
-MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES]
+MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
+              AUTOMATIC_UPDATES]
 
 
 def connect(path: str | Path) -> sqlite3.Connection:

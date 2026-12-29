@@ -1,0 +1,39 @@
+{% from "_icons.html" import chevron %}
+{# One payment of a list, with the form to choose its category. `fields` say where to go back. #}
+{% macro transaction(t, categories, fields, reasons=[], open=false) %}
+<li class="transaction" id="t{{ t.id }}">
+  <details{{ " open" if open }}>
+    <summary class="row">
+      <span class="what">
+        <span class="description">{{ t.description or "(no description)" }}</span>
+        <span class="category">{{ t.category.name }}</span>
+        {% if reasons %}<span class="reason">{{ reasons | join(". ") }}</span>{% endif %}
+      </span>
+      <span class="when">
+        <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
+        <span class="date">{{ t.booking_date | short_date }}</span>
+      </span>
+      {{ chevron() }}
+    </summary>
+    <form method="post" action="/assign">
+      <input type="hidden" name="transaction_id" value="{{ t.id }}">
+      {% for name, value in fields.items() %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <label for="c{{ t.id }}">Move to</label>
+      <select id="c{{ t.id }}" name="category_id">
+        {% for category in categories %}
+        <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+      <div class="buttons">
+        {% if t.has_merchant %}
+        <button name="applies_to" value="merchant">All from this merchant</button>
+        {% endif %}
+        <button class="secondary" name="applies_to" value="payment">Only this one</button>
+      </div>
+    </form>
+    <p class="date">{% if t.payment_text and t.payment_text != t.description %}{{ t.payment_text }}<br>{% endif %}{{ t.account_name }}</p>
+  </details>
+</li>
+{% endmacro %}

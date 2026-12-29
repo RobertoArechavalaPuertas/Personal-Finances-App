@@ -56,6 +56,8 @@ def main() -> None:
             })
             assert '<span class="category">Smoke test</span>' in call("/dashboard"), "choice not kept"
             print("Created a category and moved a payment to it.")
+            assert "Nothing new to classify" in call("/new")
+            assert [p.name[:6] for p in Path(folder, "backups").iterdir()] == ["smoke-"], "no backup"
         finally:
             server.terminate()
             server.wait(10)
