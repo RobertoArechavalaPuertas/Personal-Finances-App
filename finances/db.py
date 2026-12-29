@@ -114,9 +114,19 @@ SAVINGS = [
         WHERE NOT EXISTS (SELECT 1 FROM categories WHERE lower(name) = 'savings')""",
 ]
 
+ACCOUNT_BALANCES = [
+    # Connections made before didn't ask for permission to read the balance.
+    "ALTER TABLE pending_connections ADD COLUMN reads_balance INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE bank_connections ADD COLUMN reads_balance INTEGER NOT NULL DEFAULT 0",
+    # The last one the bank gave, and when. It can be negative.
+    "ALTER TABLE bank_accounts ADD COLUMN balance_cents INTEGER",
+    "ALTER TABLE bank_accounts ADD COLUMN balance_is_available INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE bank_accounts ADD COLUMN balance_read_at TEXT",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
 MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
-              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS]
+              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS, ACCOUNT_BALANCES]
 
 
 class NotMigratedError(Exception):

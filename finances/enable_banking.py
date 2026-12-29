@@ -126,7 +126,7 @@ class EnableBanking:
         """Return the web address where the user gives permission."""
         data = self._call("POST", "/auth", json={
             "access": {
-                "transactions": True, "balances": False, "valid_until": valid_until.isoformat(),
+                "transactions": True, "balances": True, "valid_until": valid_until.isoformat(),
             },
             "aspsp": {"name": bank, "country": COUNTRY},
             "psu_type": "personal",
@@ -168,6 +168,9 @@ class EnableBanking:
                 break
             params = params | {"continuation_key": next_page}
         raise EnableBankingError("The bank kept sending pages without an end.")
+
+    def balances(self, uid: str) -> list[dict]:
+        return _get(self._call("GET", f"/accounts/{quote(uid, safe='')}/balances"), "balances", list)
 
     def _call(self, method: str, path: str, **options) -> dict:
         try:

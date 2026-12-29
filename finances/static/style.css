@@ -282,18 +282,21 @@ summary:focus-visible, a.row:focus-visible { outline-offset: -3px; border-radius
 .totals .balance { grid-column: 1 / -1; padding: 1.25rem 1rem; }
 .totals dt { color: var(--on-feature-muted); font-size: .875rem; font-weight: 550; }
 .totals dd { margin-top: .125rem; font-size: clamp(1.0625rem, 5.2vw, 1.75rem); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
-.totals .balance dd { font-size: clamp(2rem, 10.5vw, 3rem); letter-spacing: -.035em; }
+.totals .balance dd:not(.more) { font-size: clamp(2rem, 10.5vw, 3rem); letter-spacing: -.035em; }
 /* Under the other two on a phone, in one line. */
 @media (max-width: 47.99rem) {
   .totals .savings { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; padding-block: .75rem; }
   .totals .savings dd { margin: 0; }
 }
+.totals .more { margin: .25rem 0 0; color: var(--on-feature-muted); font-size: .875rem; font-weight: 450; line-height: 1.4; letter-spacing: 0; white-space: normal; }
+.totals .month-result { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid color-mix(in srgb, var(--stone) 45%, transparent); }
+.more b { color: var(--on-feature); white-space: nowrap; }
 @media (min-width: 48rem) {
   .totals { grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 1rem; }
   .totals div { display: flex; flex-direction: column; justify-content: flex-end; padding: 1.25rem; }
   .totals .balance { grid-column: auto; padding: 1.5rem 1.25rem 1.25rem; }
-  .totals dd { font-size: clamp(1.0625rem, 2.2vw, 1.625rem); }
-  .totals .balance dd { font-size: clamp(1.75rem, 3.6vw, 2.75rem); }
+  .totals dd:not(.more) { font-size: clamp(1.0625rem, 2.2vw, 1.625rem); }
+  .totals .balance dd:not(.more) { font-size: clamp(1.75rem, 3.6vw, 2.75rem); }
 }
 
 .notices { display: grid; gap: .75rem; }

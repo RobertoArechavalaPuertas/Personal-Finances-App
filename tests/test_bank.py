@@ -31,13 +31,13 @@ def count(conn):
     return conn.execute("SELECT count(*) FROM transactions").fetchone()[0]
 
 
-def test_asks_only_to_read_payments(conn, api):
+def test_asks_only_to_read(conn, api):
     assert bank.start(conn, api.client(), BANK) == "https://auth.enablebanking.com/start"
     assert api.started["aspsp"] == {"name": BANK, "country": "ES"}
     assert api.started["redirect_url"] == CALLBACK
     assert api.started["psu_type"] == "personal"
     access = api.started["access"]
-    assert (access["transactions"], access["balances"]) == (True, False)
+    assert (access["transactions"], access["balances"]) == (True, True)
     assert datetime.fromisoformat(access["valid_until"]) <= datetime.now(UTC) + timedelta(days=180)
 
 
@@ -162,7 +162,8 @@ def test_one_failing_account_does_not_stop_the_other(conn, api):
     assert "limit" in failed.error and worked.added == 1
     del api.errors["/accounts/uid-2/transactions"]
     bank.update(conn, api.client())
-    assert api.requests[-2][2] == {"strategy": "longest"}  # it still needs its history
+    asked = [params for _, path, params in api.requests if path == "/accounts/uid-2/transactions"]
+    assert asked[-1] == {"strategy": "longest"}  # it still needs its history
 
 
 def test_nothing_is_stored_when_a_later_page_is_bad(conn, api):

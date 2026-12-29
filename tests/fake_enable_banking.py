@@ -32,6 +32,12 @@ def payment(day, amount="10.00", reference=None, **changes):
     } | changes
 
 
+def balance(amount, kind, **changes):
+    return {
+        "name": "Balance", "balance_amount": {"currency": "EUR", "amount": amount}, "balance_type": kind,
+    } | changes
+
+
 class FakeEnableBanking:
     page_size = 10
 
@@ -42,6 +48,7 @@ class FakeEnableBanking:
         self.redirect_urls = [CALLBACK]
         self.max_validity = 180 * 86400
         self.payments = {"uid-1": [], "uid-2": []}
+        self.balances = {"uid-1": [], "uid-2": []}
         self.errors = {}  # path -> (status, error code)
         self.requests = []
         self.started = None
@@ -91,6 +98,9 @@ class FakeEnableBanking:
         if path.startswith("/sessions/"):
             assert request.method == "DELETE"
             return {"message": "OK"}
+        if path.endswith("/balances"):
+            assert self.started["access"]["balances"]
+            return {"balances": self.balances.get(path.split("/")[2], [])}
         payments = self.payments[path.split("/")[2]]
         since = max(request.url.params.get("date_from", ""), str(self.oldest_day or ""))
         payments = [p for p in payments if (p["booking_date"] or "9999") >= since]

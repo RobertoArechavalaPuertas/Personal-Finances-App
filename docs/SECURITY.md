@@ -30,7 +30,7 @@ when the database has a real bank, and refuses to connect one while using it.
 ## Bank connection
 - The app signs in to Enable Banking with a private `.pem` key kept in `~/.finances`, outside the repo and readable only by
   the owner. If it leaks, delete the application in Enable Banking's control panel.
-- It asks for permission to read payments only: no balances, no payment orders. The bank password is typed on the
+- It asks for permission to read payments and the balance: no payment orders. The bank password is typed on the
   bank's side and the app never sees it.
 - A connection can only be finished if it was started in this app, once, and within an hour.
 - The database keeps the session id. It is useless without the key.

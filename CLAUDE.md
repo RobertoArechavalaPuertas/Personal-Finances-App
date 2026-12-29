@@ -30,6 +30,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/origins.py`: telling payments from files and from a bank apart
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
+- `finances/balances.py`: which of the bank's balances says how much money there is now
 - `finances/updater.py`: asking the bank every 6 hours while the app is open
 - `finances/inbox.py`: new payments waiting for the user to look at their category
 - `finances/backup.py`: a copy of the database a day, and one before migrating
@@ -53,6 +54,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
 - Always: balance = income − expenses − savings, and money in − money out = balance + not counted in − not counted out.
   A `savings` category lowers the balance and is not an expense. `tests/test_totals.py` checks it.
+- The money in the account comes from the bank (`bank.balances`), never from adding payments up. `summary.balance` is only the
+  month's result. If reading it fails, the update still counts.
 - A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
 - `description` is the other party, and names the merchant. `payment_text` is what the payment says. Rules read both.
 - `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.

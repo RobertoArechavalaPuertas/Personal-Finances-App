@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -54,6 +54,12 @@ def full_date(day: str) -> str:
     return f"{short_date(day)} {day[:4]}"
 
 
+def moment(when: datetime) -> str:
+    """In this computer's time."""
+    day = "today" if when.date() == date.today() else short_date(when.date().isoformat())
+    return f"{day} at {when:%H:%M}"
+
+
 def day_name(day: str) -> str:
     return f"{date.fromisoformat(day):%A} {short_date(day)}"
 
@@ -97,6 +103,7 @@ templates = Jinja2Templates(
 templates.env.filters["money"] = money
 templates.env.filters["short_date"] = short_date
 templates.env.filters["full_date"] = full_date
+templates.env.filters["moment"] = moment
 templates.env.filters["day_name"] = day_name
 templates.env.filters["month_name"] = month_name
 templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
@@ -147,6 +154,7 @@ def create_app(
         month = f"{filters.month:%Y-%m}"
         summary = month_summary(conn, month)
         reasons = to_review(conn, month, summary.transactions)
+        connections = bank.connections(conn)
         return templates.TemplateResponse(request, "dashboard.html", {
             "filters": filters,
             "menu_month": month,
@@ -156,7 +164,10 @@ def create_app(
             "latest": _latest(conn, filters),
             "categories": categories.all_categories(conn),
             "new_count": inbox.count(conn),
-            "bank_problems": [c.problem for c in bank.connections(conn) if c.problem],
+            "bank_problems": [c.problem for c in connections if c.problem],
+            "without_balance": [c.bank for c in connections if not c.reads_balance and not c.expired],
+            # What there is now says nothing about another month.
+            "accounts": bank.balances(conn) if filters.month == date.today().replace(day=1) else [],
         })
 
     @app.get("/analytics")
@@ -311,7 +322,7 @@ def create_app(
         except EnableBankingError as error:
             key_problem = str(error)
         return templates.TemplateResponse(request, "bank.html", {
-            "connections": bank.connections(conn), "key_problem": key_problem,
+            "connections": bank.connections(conn), "balances": bank.balances(conn), "key_problem": key_problem,
             "file_payments": file_payments(conn), "new_count": inbox.count(conn),
             "real_bank": uses_a_real_bank(conn), **shown,
         }, status_code=status)

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 
-from finances import inbox
+from finances import balances as bank_balances, inbox
 from finances.enable_banking import (
     PERIOD_NOT_AVAILABLE, SESSION_ENDED, Bank, EnableBanking, EnableBankingError,
 )
@@ -33,6 +33,7 @@ class Connection:
     accounts: list[str]
     last_updated: str | None  # of the account that is most behind
     error: str | None = None  # of the last time the bank was asked
+    reads_balance: bool = True  # the user gave permission for it too
 
     @property
     def expired(self) -> bool:
@@ -60,6 +61,18 @@ class AccountUpdate:
     undated: int = 0
     gap_since: str | None = None  # the bank no longer gives every payment since this day
     error: str | None = None
+    balance_error: str | None = None  # the payments did arrive
+
+
+@dataclass(frozen=True)
+class AccountBalance:
+    """How much money there is in an account, as the bank last said."""
+
+    bank: str
+    account: str
+    cents: int | None  # None until the bank says it
+    available: bool  # or booked: without what is held
+    read_at: datetime | None
 
 
 def names(client: EnableBanking) -> list[str]:
@@ -107,8 +120,8 @@ def start(
             ((now - TIME_TO_RETURN).isoformat(),),
         )
         conn.execute(
-            "INSERT INTO pending_connections (state, bank, valid_until, started_at, environment)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO pending_connections (state, bank, valid_until, started_at, environment, reads_balance)"
+            " VALUES (?, ?, ?, ?, ?, 1)",
             (state, bank.name, valid_until.isoformat(), now.isoformat(), environment),
         )
     return address
@@ -134,7 +147,7 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
     with conn:  # each start can be finished only once
         started = conn.execute(
             "DELETE FROM pending_connections WHERE state = ? AND started_at >= ?"
-            " RETURNING bank, valid_until, environment",
+            " RETURNING bank, valid_until, environment, reads_balance",
             (state, oldest),
         ).fetchone()
     if started is None:
@@ -148,8 +161,8 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
         conn.execute("INSERT OR IGNORE INTO environments_used VALUES (?)", (started["environment"],))
         conn.execute("DELETE FROM bank_connections WHERE bank = ?", (started["bank"],))
         conn.execute(
-            "INSERT INTO bank_connections VALUES (?, ?, ?)",
-            (started["bank"], session.id, started["valid_until"]),
+            "INSERT INTO bank_connections (bank, session_id, valid_until, reads_balance) VALUES (?, ?, ?, ?)",
+            (started["bank"], session.id, started["valid_until"], started["reads_balance"]),
         )
         conn.executemany(
             "INSERT OR REPLACE INTO bank_accounts (bank, account, uid, name) VALUES (?, ?, ?, ?)",
@@ -181,8 +194,19 @@ def connections(conn: sqlite3.Connection) -> list[Connection]:
             [a["name"] for a in accounts],
             min(updates) if updates and None not in updates else None,
             next((a["problem"] for a in accounts if a["problem"]), None),
+            bool(row["reads_balance"]),
         ))
     return result
+
+
+def balances(conn: sqlite3.Connection) -> list[AccountBalance]:
+    return [
+        AccountBalance(
+            row["bank"], row["name"], row["balance_cents"], bool(row["balance_is_available"]),
+            row["balance_read_at"] and datetime.fromisoformat(row["balance_read_at"]).astimezone(),
+        )
+        for row in conn.execute("SELECT * FROM bank_accounts ORDER BY bank, name, account")
+    ]
 
 
 def due(conn: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -236,7 +260,30 @@ def _update_account(
     return AccountUpdate(
         row["bank"], row["name"], result.added, result.already_there, parsed.pending, parsed.undated,
         gap_since=row["last_updated"] if cut and not reached else None,
+        balance_error=_update_balance(conn, client, row),
     )
+
+
+def _update_balance(conn: sqlite3.Connection, client: EnableBanking, row: sqlite3.Row) -> str | None:
+    """Keep what the bank says there is now, or return why not. The last one stays, with its date."""
+    allowed = conn.execute(
+        "SELECT reads_balance FROM bank_connections WHERE bank = ?", (row["bank"],)
+    ).fetchone()
+    if not allowed or not allowed["reads_balance"]:
+        return None
+    try:
+        found = bank_balances.best(client.balances(row["uid"]))
+    except EnableBankingError as error:
+        return str(error)
+    if found is None:
+        return "The bank gave no balance that the app can use."
+    with conn:
+        conn.execute(
+            "UPDATE bank_accounts SET balance_cents = ?, balance_is_available = ?, balance_read_at = ?"
+            " WHERE bank = ? AND account = ?",
+            (*found, datetime.now(UTC).isoformat(), row["bank"], row["account"]),
+        )
+    return None
 
 
 def _transactions(client: EnableBanking, uid: str, since: date | None) -> tuple[list[dict], bool]:

@@ -29,6 +29,7 @@ I only choose its category, and which expense a refund pays back.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
+  This month, the first card shows the money in the account instead, with the month's balance below.
 - **Analytics**: a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
 - **New payments**: the ones to classify, of any month. Reached from the dashboard.
 - **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
@@ -56,6 +57,7 @@ Each category counts as an expense, as income, as savings or not at all. I can c
 - **A payment without a booking date** uses its value date, or its transaction date. Without any date it is skipped,
   and the app says so.
 - **Balance** is income minus expenses minus savings: the result of the month, not the money in the account.
+- **In your account** is what the bank says there is, added up if there are several accounts. See below.
 
 "How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
 - what is **not counted**;
@@ -119,6 +121,16 @@ A payment that an update brings is "to classify" until I choose its category, or
 
 They count in the month from the start, with the suggested category. Enable Banking does not announce payments, so they
 are never instant, and only booked ones appear.
+
+## The money in the account
+The month's balance doesn't know how much there was before, so it can't say how much I have. The bank can.
+- Every update also asks for each account's balance. The app keeps only the last one and shows when it was read.
+- Banks send several. The app takes the available one, which already takes off what is held, or else the booked one, and
+  says which. Balances of another day, or only informative, are never used.
+- It is only shown this month: it says nothing about another.
+- If the balance fails, the payments still arrive, and the last balance stays with its date.
+- An account without a balance is named, because the sum doesn't have it.
+- A bank connected before the app read balances has to be connected again once. The app says so.
 
 ## Files or a bank, not both
 A CSV names an account in its own words and the bank by an identifier, so the same payment from both would count twice.

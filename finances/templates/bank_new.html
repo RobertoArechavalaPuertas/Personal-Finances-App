@@ -13,7 +13,7 @@
 {% if address %}
 <section class="card box">
   <h2>Give permission to {{ bank }}</h2>
-  <p>You will give permission on the bank's side. This app can only read payments, and never sees your password.</p>
+  <p>You will give permission on the bank's side. This app can only read payments and the balance, and never sees your password.</p>
   <p><a class="button" href="{{ address }}">Continue to {{ bank }}</a></p>
 </section>
 <form class="card box" method="post" action="/bank/finish">
@@ -35,7 +35,7 @@
   {% if file_payments %}<button class="secondary">Connect anyway</button>{% else %}<button>Continue</button>{% endif %}
 </form>
 <ul class="promises">
-  <li>{{ icon("shield") }}It only asks to read payments: no transfers, no balances.</li>
+  <li>{{ icon("shield") }}It only asks to read payments and the balance. It can't move money.</li>
   <li>{{ icon("bank") }}You sign in on your bank's side, never here.</li>
   <li>{{ icon("check") }}You can disconnect it whenever you want.</li>
 </ul>

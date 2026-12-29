@@ -10,16 +10,33 @@
 
 {# Always the whole month, also when only one category is listed below. #}
 <dl class="totals">
+  {% set known = accounts | rejectattr("cents", "none") | list %}
+  {% if known %}
+  <div class="balance account">
+    <dt>In your {{ "account" if accounts | length == 1 else "accounts" }}</dt>
+    <dd>{{ known | sum("cents") | money }}</dd>
+    <dd class="more">{{ "Available" if known | rejectattr("available") | list == [] else "Booked" }} {{ known | map(attribute="read_at") | min | moment }}</dd>
+    {% if accounts | length > 1 %}
+    {% for a in known %}<dd class="more">{{ a.account }}: {{ a.cents | money }}</dd>{% endfor %}
+    {% for a in accounts if a.cents is none %}<dd class="more">Without {{ a.account }}: the bank has not given its balance.</dd>{% endfor %}
+    {% endif %}
+    <dd class="more month-result">Balance this month: <b>{{ summary.balance | money }}</b></dd>
+  </div>
+  {% else %}
   <div class="balance"><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
+  {% endif %}
   <div class="income"><dt>Income</dt><dd>{{ summary.income | money }}</dd></div>
   <div class="expenses"><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
   <div class="savings"><dt>Savings</dt><dd>{{ summary.savings | money }}</dd></div>
 </dl>
 
-{% if bank_problems or new_count or (reasons and not filters.review) %}
+{% if bank_problems or without_balance or new_count or (reasons and not filters.review) %}
 <div class="notices">
   {% for problem in bank_problems %}
   <div class="message error" role="status">{{ icon("alert") }}<p>{{ problem }} <a href="/bank">Go to Bank</a></p></div>
+  {% endfor %}
+  {% for name in without_balance %}
+  <div class="message">{{ icon("bank") }}<p><a href="/bank/new">Connect {{ name }} again</a> to see how much money is in your account.</p></div>
   {% endfor %}
   {% if new_count %}
   <div class="message whole">{{ icon("inbox") }}<p><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>{{ chevron() }}</div>
