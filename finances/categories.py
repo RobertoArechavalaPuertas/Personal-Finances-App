@@ -98,13 +98,27 @@ class Categorizer:
     def category_of(
         self, description: str, chosen_id: int | None, payment_text: str = ""
     ) -> Category:
-        rule = _matching_rule(normalize(description)) or _matching_rule(normalize(payment_text))
         category_id = (
             chosen_id
             or self._merchants.get(merchant_of(description))
-            or (rule and self._rules[rule.group])
+            or self._rule_target(description)
         )
+        if not category_id and not self.may_be_transfer(description, payment_text):
+            category_id = self._rule_target(payment_text)
         return self._categories[category_id] if category_id else self._uncategorized
+
+    def may_be_transfer(self, description: str, payment_text: str) -> bool:
+        """Whether only what the payment says, not who it was with, would leave it out of the totals.
+
+        Anyone can write "TRASPASO" when paying a third party, so that alone must not hide it.
+        Without a name, the description is the text itself, and its rule applies as usual.
+        """
+        target = None if self._rule_target(description) else self._rule_target(payment_text)
+        return target is not None and self._categories[target].kind == "ignored"
+
+    def _rule_target(self, text: str) -> int | None:
+        rule = _matching_rule(normalize(text))
+        return self._rules[rule.group] if rule else None
 
 
 def merchant_of(description: str) -> str:

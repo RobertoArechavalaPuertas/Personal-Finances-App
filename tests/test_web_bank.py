@@ -256,3 +256,15 @@ def test_the_dashboard_says_when_the_bank_needs_attention(client, api):
     client.post("/bank/update")
     page = client.get("/dashboard").text
     assert 'class="message error"' in page and "Connect it again" in page
+
+
+def test_a_possible_transfer_in_the_first_history_is_listed_to_review(client, api):
+    client.get(start(client, api))
+    api.payments["uid-1"] = [payment(
+        "2026-01-05", "450.00", creditor={"name": "TALLER INVENTADO"}, remittance_information=["TRASPASO"]
+    )]
+    client.post("/bank/update")
+    page = client.get("/dashboard?month=2026-01").text
+    assert "to classify" not in page and "1 to review" in page
+    review = client.get(re.search(r'href="([^"]*review[^"]*)"', page)[1].replace("&amp;", "&")).text
+    assert "TALLER INVENTADO" in review and "Maybe a transfer between your accounts" in review

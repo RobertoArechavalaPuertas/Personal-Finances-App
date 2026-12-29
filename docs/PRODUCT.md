@@ -34,9 +34,12 @@ I only choose its category.
 
 ## How money is counted
 Each category counts as an expense, as income or not at all. I can change that in the app.
-- **Built-in rules** read the name of the other party first, and then what the payment says.
+- **Built-in rules** read the name of the other party first, and then what the payment says. If the other party has a
+  name, what the payment says is not enough to put it in a category that is not counted: it still counts, and is listed
+  to review.
 - **Transfers** between my own accounts are listed but are neither income nor expenses. Built-in rules
-  only recognize "TRASPASO" and "OWN TRANSFER"; others need to be moved once.
+  only recognize "TRASPASO" and "OWN TRANSFER", when the bank gives no name for the other party or the words are in that
+  name. Others need to be moved once.
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
 - **Pending** payments are skipped until the bank books them.
@@ -58,8 +61,10 @@ The dashboard counts them each month and lists them with the reason. It only war
 - Money out of an income category.
 - It still counts, and an opposite payment of the same amount is in another account, at most 3 days away: maybe a
   transfer between my accounts. If I mark only one half as a transfer, the other is still listed.
+- It still counts, but a built-in rule would leave it out for what the payment says, such as "TRASPASO", although the
+  other party has a name: maybe a transfer between my accounts too.
 
-Choosing a category by hand, for the payment or its merchant, ends the last three. If I then delete that category, or change how it counts, they can
+Choosing a category by hand, for the payment or its merchant, ends the last four. If I then delete that category, or change how it counts, they can
 appear again until I confirm the category.
 
 ## New payments

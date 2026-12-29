@@ -14,7 +14,7 @@ def to_review(
 ) -> dict[int, list[str]]:
     """The reasons for each payment of a month, written as YYYY-MM, by its id."""
     maybe_transfers = _maybe_transfers(conn, month)
-    reasons = {t.id: _reasons(t, t.id in maybe_transfers) for t in transactions}
+    reasons = {t.id: _reasons(t, t.may_be_transfer or t.id in maybe_transfers) for t in transactions}
     return {id: found for id, found in reasons.items() if found}
 
 

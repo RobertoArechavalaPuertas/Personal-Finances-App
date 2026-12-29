@@ -21,6 +21,7 @@ class MonthTransaction:
     category: Category
     has_merchant: bool
     is_chosen: bool  # the user picked the category, for it or for its merchant
+    may_be_transfer: bool  # its text says so, but it was with someone
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ def as_shown(row: sqlite3.Row, categorizer: Categorizer) -> MonthTransaction:
         categorizer.category_of(row["description"], row["category_id"], row["payment_text"]),
         bool(merchant_of(row["description"])),
         categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
+        categorizer.may_be_transfer(row["description"], row["payment_text"]),
     )
 
 
