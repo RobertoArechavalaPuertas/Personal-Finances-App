@@ -1,5 +1,6 @@
 """The single SQLite file that holds everything."""
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -72,13 +73,23 @@ BANK_CONNECTIONS = [
     )""",
 ]
 
+PAYMENT_TEXT_AND_MOVED_CHOICES = [
+    # What the payment says, apart from who it was with. Rules read it too.
+    "ALTER TABLE transactions ADD COLUMN payment_text TEXT NOT NULL DEFAULT ''",
+    # 1 when the app moved the choice to another category, or its category now counts
+    # differently. The user has not confirmed it, so the payment can be up for review again.
+    "ALTER TABLE transactions ADD COLUMN choice_moved INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE merchant_categories ADD COLUMN choice_moved INTEGER NOT NULL DEFAULT 0",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
-MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS]
+MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES]
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _only_for_the_owner(path)
     # Each web request opens its own connection, but may use it from two threads.
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -86,6 +97,13 @@ def connect(path: str | Path) -> sqlite3.Connection:
     if _version(conn) < len(MIGRATIONS):
         _migrate(conn)
     return conn
+
+
+def _only_for_the_owner(path: Path) -> None:
+    """Other users of this computer must not read the file, also if an earlier version made it."""
+    os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+    if path.stat().st_mode & 0o077:
+        path.chmod(0o600)
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

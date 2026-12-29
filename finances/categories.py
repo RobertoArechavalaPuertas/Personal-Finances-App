@@ -65,23 +65,40 @@ RULES = [
 RULES.sort(key=lambda rule: len(rule.words), reverse=True)  # AMAZON PRIME before AMAZON
 
 
+# Words that say how money moved, not who it was with.
+PAYMENT_WORDS = set(
+    "BIZUM TRANSFERENCIA TRANSFERENCIAS TRANSF TRANSFER PAGO COMPRA RECIBO ADEUDO ABONO INGRESO CARGO ENVIO"
+    " RECIBIDA RECIBIDO EMITIDA EMITIDO ENVIADA ENVIADO REALIZADA REALIZADO ORDENADA ORDENADO INMEDIATA"
+    " TARJETA TARJ CON DE DEL A AL EN POR FAVOR SU LA EL PARA IBAN".split()
+)
+
+
 class Categorizer:
     """Everything needed to categorize payments, read once from the database."""
 
     def __init__(self, conn: sqlite3.Connection):
         self._categories = {c.id: c for c in all_categories(conn)}
-        self._merchants = dict(map(tuple, conn.execute("SELECT * FROM merchant_categories")))
+        self._merchants = dict(map(tuple, conn.execute(
+            "SELECT merchant, category_id FROM merchant_categories"
+        )))
+        self._confirmed = {row[0] for row in conn.execute(
+            "SELECT merchant FROM merchant_categories WHERE choice_moved = 0"
+        )}
         self._rules = dict(map(tuple, conn.execute("SELECT * FROM rule_targets")))
         self._uncategorized = next(
             c for c in self._categories.values() if c.kind == UNCATEGORIZED
         )
 
-    def is_chosen(self, description: str, chosen_id: int | None) -> bool:
-        """Whether the user picked the category, for the payment or for its merchant."""
-        return chosen_id is not None or merchant_of(description) in self._merchants
+    def is_chosen(self, description: str, chosen_id: int | None, moved: bool = False) -> bool:
+        """Whether the user picked the category as it is now, for the payment or its merchant."""
+        if chosen_id is not None:
+            return not moved
+        return merchant_of(description) in self._confirmed
 
-    def category_of(self, description: str, chosen_id: int | None) -> Category:
-        rule = _matching_rule(normalize(description))
+    def category_of(
+        self, description: str, chosen_id: int | None, payment_text: str = ""
+    ) -> Category:
+        rule = _matching_rule(normalize(description)) or _matching_rule(normalize(payment_text))
         category_id = (
             chosen_id
             or self._merchants.get(merchant_of(description))
@@ -94,7 +111,11 @@ def merchant_of(description: str) -> str:
     """The name a choice is remembered under. Empty when the bank sent no text."""
     text = normalize(description)
     rule = _matching_rule(text)
-    return rule.words if rule and rule.is_name else text
+    if rule and rule.is_name:
+        return rule.words
+    if set(text.split()) <= PAYMENT_WORDS:  # only the number tells who it was: "BIZUM 600111222"
+        return " ".join(_words(description))
+    return text
 
 
 def all_categories(conn: sqlite3.Connection) -> list[Category]:
@@ -113,9 +134,12 @@ def create(conn: sqlite3.Connection, name: str, kind: str) -> None:
 def update(conn: sqlite3.Connection, category_id: int, name: str, kind: str) -> None:
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        _editable(conn, category_id)
+        before = _editable(conn, category_id)
         name = _checked(conn, name, kind, ignore_id=category_id)
         conn.execute("UPDATE categories SET name = ?, kind = ? WHERE id = ?", (name, kind, category_id))
+        if kind != before.kind:
+            for table in ("transactions", "merchant_categories"):
+                conn.execute(f"UPDATE {table} SET choice_moved = 1 WHERE category_id = ?", (category_id,))
 
 
 def delete(conn: sqlite3.Connection, category_id: int, move_to: int) -> None:
@@ -126,10 +150,14 @@ def delete(conn: sqlite3.Connection, category_id: int, move_to: int) -> None:
         _get(conn, move_to)
         if move_to == category_id:
             raise CategoryError("Choose a different category to move the payments to.")
-        for table in ("transactions", "merchant_categories", "rule_targets"):
+        for table in ("transactions", "merchant_categories"):
             conn.execute(
-                f"UPDATE {table} SET category_id = ? WHERE category_id = ?", (move_to, category_id)
+                f"UPDATE {table} SET category_id = ?, choice_moved = 1 WHERE category_id = ?",
+                (move_to, category_id),
             )
+        conn.execute(
+            "UPDATE rule_targets SET category_id = ? WHERE category_id = ?", (move_to, category_id)
+        )
         conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
 
 
@@ -154,11 +182,11 @@ def assign(
                 raise CategoryError("The bank sent no text, so there is no merchant to remember.")
             conn.execute(
                 "INSERT INTO merchant_categories (merchant, category_id) VALUES (?, ?)"
-                " ON CONFLICT (merchant) DO UPDATE SET category_id = excluded.category_id",
+                " ON CONFLICT (merchant) DO UPDATE SET category_id = excluded.category_id, choice_moved = 0",
                 (merchant, category_id),
             )
         conn.execute(
-            "UPDATE transactions SET category_id = ? WHERE id = ?",
+            "UPDATE transactions SET category_id = ?, choice_moved = 0 WHERE id = ?",
             (None if whole_merchant else category_id, transaction_id),
         )
 
@@ -172,10 +200,11 @@ def _get(conn: sqlite3.Connection, category_id: int) -> Category:
     return Category(*row)
 
 
-def _editable(conn: sqlite3.Connection, category_id: int) -> None:
+def _editable(conn: sqlite3.Connection, category_id: int) -> Category:
     category = _get(conn, category_id)
     if category.kind == UNCATEGORIZED:
         raise CategoryError(f"{category.name} is built in and can't be changed.")
+    return category
 
 
 def _checked(
@@ -203,8 +232,12 @@ def _matching_rule(text: str) -> Rule | None:
 
 def normalize(description: str) -> str:
     """Upper case, no accents or punctuation, no shop or receipt numbers."""
-    plain = unicodedata.normalize("NFKD", description)
-    plain = "".join(c for c in plain if not unicodedata.combining(c)).upper()
-    words = re.sub(r"[^\w]|_", " ", plain).split()
+    words = _words(description)
     kept = [w for w in words if not w.isdigit() and sum(c.isdigit() for c in w) < 3]
     return " ".join(kept or words)
+
+
+def _words(description: str) -> list[str]:
+    plain = unicodedata.normalize("NFKD", description)
+    plain = "".join(c for c in plain if not unicodedata.combining(c)).upper()
+    return re.sub(r"[^\w]|_", " ", plain).split()

@@ -80,7 +80,7 @@
             <button class="secondary" name="applies_to" value="payment">Only this one</button>
           </div>
         </form>
-        <p class="date">{{ t.account_name }}</p>
+        <p class="date">{% if t.payment_text and t.payment_text != t.description %}{{ t.payment_text }}<br>{% endif %}{{ t.account_name }}</p>
       </details>
     </li>
     {% endfor %}

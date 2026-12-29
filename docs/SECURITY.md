@@ -9,7 +9,8 @@
 5. Nothing is made public without the owner's approval.
 
 ## What protects the data now
-- Data stays in one file on this computer, `data/finances.db`. It is **not encrypted**: use disk encryption.
+- Data stays in one file on this computer, `data/finances.db`. Only my user on this computer
+  can read it, but it is **not encrypted**: use disk encryption.
 - By default, only this computer can open the app.
 - `--phone` opens it to the local network and always needs a password, random at each start unless
   `FINANCES_PASSWORD` is set. Choose a long one if you set it.

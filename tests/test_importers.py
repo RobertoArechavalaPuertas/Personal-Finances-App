@@ -89,7 +89,7 @@ def test_enable_banking_skips_and_counts_pending():
         ({"transaction_amount": {"currency": "DKK", "amount": "1.00"}}, "EUR"),
         ({"transaction_amount": {"currency": "EUR", "amount": "-1.00"}}, "amount"),
         ({"credit_debit_indicator": "???"}, "credit_debit_indicator"),
-        ({"booking_date": None}, "date"),
+        ({"booking_date": "05/01/2026"}, "date"),
         ({"transaction_amount": None}, "transaction_amount"),
     ],
 )
@@ -104,3 +104,17 @@ def test_unreadable_files_give_a_clear_error(raw):
         parse("bank.json", raw)
     with pytest.raises(ImportFileError):
         parse("bank.csv", raw)
+
+
+@pytest.mark.parametrize("dates, expected", [
+    ({"value_date": "2026-01-06", "transaction_date": "2026-01-04"}, "2026-01-06"),
+    ({"transaction_date": "2026-01-04"}, "2026-01-04"),
+])
+def test_another_date_is_used_when_the_booking_date_is_missing(dates, expected):
+    result = parse_enable_banking(eb_file(eb_txn(booking_date=None, **dates)))
+    assert (result.transactions[0].booking_date, result.undated) == (expected, 0)
+
+
+def test_a_payment_without_any_date_does_not_stop_the_rest():
+    result = parse_enable_banking(eb_file(eb_txn(booking_date=None), eb_txn()))
+    assert (len(result.transactions), result.undated, result.pending) == (1, 1, 0)

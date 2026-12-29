@@ -139,3 +139,46 @@ def test_no_warning_when_the_bank_is_connected_again(client, api):
     client.post("/bank/disconnect", data={"bank": BANK})
     assert "empty database" not in client.get("/bank/new").text
     assert "Nómina" in client.get(start(client, api)).text
+
+
+def test_a_json_file_is_refused_over_payments_from_a_csv(client):
+    load(client)
+    export = json.dumps({"accounts": [{
+        "info": {"identification_hash": "hash-1"}, "transactions": [payment("2026-01-05")],
+    }]})
+    response = load(client, "export.json", export)
+    assert response.status_code == 400 and "Nothing was loaded." in response.text
+    assert "empty database" in response.text
+    assert client.get("/dashboard?month=2026-01").text.count('<li class="transaction"') == 1
+    assert load(client).status_code == 200  # more CSV files are fine
+
+
+def test_a_bank_that_refuses_to_disconnect_can_be_removed_here(client, api):
+    client.get(start(client, api))
+    assert "Remove from this app" not in client.get("/bank").text
+    api.errors["/sessions/session-1"] = (403, "ACCESS_DENIED")
+    page = client.post("/bank/disconnect", data={"bank": BANK}).text
+    assert "Remove from this app" in page and "may stay open until" in page and "Nómina" in page
+    page = client.post("/bank/forget", data={"bank": BANK}).text
+    assert "Nómina" not in page
+
+
+def test_says_what_an_update_could_not_bring(client, api):
+    client.get(start(client, api))
+    api.payments["uid-1"] = [payment(None)]
+    assert "1 skipped because it has no date" in client.post("/bank/update").text
+
+
+def test_the_text_of_a_payment_can_be_read(client, api):
+    client.get(start(client, api))
+    api.payments["uid-1"] = [payment(str(date.today()), remittance_information=["Cena <b>"])]
+    client.post("/bank/update")
+    assert "Cena &lt;b&gt;" in client.get("/dashboard").text
+
+
+def test_with_both_origins_nothing_more_can_be_loaded(client, api):
+    load(client)
+    client.post("/bank/connect", data={"bank": BANK, "anyway": "yes"})
+    client.get(f"{CALLBACK}?state={api.started['state']}&code=good-code")
+    page = client.get("/load").text
+    assert "can't be loaded either" in page and 'type="file"' not in page

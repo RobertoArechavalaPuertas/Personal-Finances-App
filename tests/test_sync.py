@@ -101,3 +101,26 @@ def test_same_day_and_amount_at_another_shop_is_new(conn):
 def test_same_payment_in_two_accounts_and_directions(conn):
     batch = [COFFEE, replace(COFFEE, account="savings"), replace(COFFEE, direction="CRDT")]
     assert store(conn, batch).added == 3
+
+
+def test_a_choice_stays_with_its_payment_when_the_bank_renumbers(conn):
+    """Some references are only the position within the day."""
+    first = replace(COFFEE, reference="d-1")
+    store(conn, [first])
+    conn.execute("UPDATE transactions SET category_id = 1")
+    conn.commit()
+    batch = [replace(COFFEE, description="KIOSCO", reference="d-1"), replace(first, reference="d-2")]
+    assert store(conn, batch).added == 1
+    chosen = conn.execute("SELECT description, category_id FROM transactions ORDER BY id").fetchall()
+    assert [tuple(row) for row in chosen] == [("CAFE SOL", 1), ("KIOSCO", None)]
+
+
+def test_a_choice_stays_with_its_payment_by_its_text(conn):
+    rent, gift = (
+        replace(COFFEE, description="ANA", reference=f"d-{n}", payment_text=text)
+        for n, text in ((1, "RENT"), (2, "GIFT"))
+    )
+    store(conn, [rent, gift])
+    assert store(conn, [replace(gift, reference="d-1"), replace(rent, reference="d-2")]).added == 0
+    texts = conn.execute("SELECT payment_text FROM transactions ORDER BY id").fetchall()
+    assert [row[0] for row in texts] == ["RENT", "GIFT"]

@@ -104,3 +104,36 @@ def test_warnings_change_nothing(conn):
     before = list(conn.iterdump())
     assert len(reasons(conn)) == 2
     assert list(conn.iterdump()) == before
+
+
+def category(conn, name):
+    return next(c.id for c in categories.all_categories(conn) if c.name == name)
+
+
+@pytest.mark.parametrize("whole_merchant", [False, True])
+def test_warns_again_when_a_deleted_category_took_the_choice_elsewhere(conn, whole_merchant):
+    store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
+    move(conn, "KIOSCO", "Food", whole_merchant)
+    categories.delete(conn, category(conn, "Food"), category(conn, "Salary"))
+    assert reasons(conn) == {"KIOSCO": ["Money out, but Salary is for income"]}
+    move(conn, "KIOSCO", "Salary", whole_merchant)  # confirmed by hand
+    assert reasons(conn) == {}
+
+
+@pytest.mark.parametrize("whole_merchant", [False, True])
+def test_warns_again_when_a_category_counts_differently(conn, whole_merchant):
+    store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
+    move(conn, "KIOSCO", "Food", whole_merchant)
+    categories.update(conn, category(conn, "Food"), "Comida", "expense")  # only the name
+    move(conn, "KIOSCO", "Comida", whole_merchant)
+    assert reasons(conn) == {}
+    categories.update(conn, category(conn, "Comida"), "Comida", "income")
+    assert reasons(conn) == {"KIOSCO": ["Money out, but Comida is for income"]}
+
+
+def test_a_choice_for_the_payment_is_not_undone_by_its_merchant(conn):
+    store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
+    move(conn, "KIOSCO", "Food", whole_merchant=True)
+    move(conn, "KIOSCO", "Salary")
+    categories.delete(conn, category(conn, "Food"), category(conn, "Home"))
+    assert reasons(conn) == {}

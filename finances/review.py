@@ -25,7 +25,7 @@ def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
         reasons.append("No category yet")
     if t.is_chosen:
         return reasons  # the user has already decided the rest
-    if kind == "expense" and t.signed_cents > 0 and not _says_refund(t.description):
+    if kind == "expense" and t.signed_cents > 0 and not _says_refund(f"{t.description} {t.payment_text}"):
         reasons.append(f"Money in, but {name} is for expenses")
     if kind == "income" and t.signed_cents < 0:
         reasons.append(f"Money out, but {name} is for income")
@@ -34,8 +34,8 @@ def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
     return reasons
 
 
-def _says_refund(description: str) -> bool:
-    return any(word.startswith(REFUND_WORDS) for word in normalize(description).split())
+def _says_refund(text: str) -> bool:
+    return any(word.startswith(REFUND_WORDS) for word in normalize(text).split())
 
 
 def _maybe_transfers(conn: sqlite3.Connection, month: str) -> set[int]:

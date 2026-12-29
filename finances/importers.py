@@ -27,12 +27,14 @@ class Transaction:
     direction: str  # DBIT = money out, CRDT = money in
     description: str
     reference: str | None = None
+    payment_text: str = ""  # what the bank says about it, apart from who it was with
 
 
 @dataclass(frozen=True)
 class ParsedFile:
     transactions: list[Transaction]
     pending: int = 0
+    undated: int = 0  # booked, but the bank gave no date at all
 
 
 def parse(filename: str, raw: bytes) -> ParsedFile:
@@ -88,7 +90,7 @@ def parse_enable_banking(text: str) -> ParsedFile:
         raise ImportFileError("The file is not valid JSON.") from None
     if not isinstance(data, dict) or not isinstance(data.get("accounts"), list):
         raise ImportFileError("The JSON has no 'accounts' list.")
-    transactions, pending = [], 0
+    transactions, pending, undated = [], 0, 0
     try:
         for account in data["accounts"]:
             info = account["info"]
@@ -99,11 +101,12 @@ def parse_enable_banking(text: str) -> ParsedFile:
             parsed = parse_bank_payments(account["transactions"], account_id, account_name(info))
             transactions += parsed.transactions
             pending += parsed.pending
+            undated += parsed.undated
     except KeyError as error:
         raise ImportFileError(f"The JSON is missing {error}.") from None
     except (TypeError, AttributeError):
         raise ImportFileError("The JSON is not in Enable Banking's format.") from None
-    return ParsedFile(transactions, pending)
+    return ParsedFile(transactions, pending, undated)
 
 
 def account_name(info: dict) -> str:
@@ -113,14 +116,18 @@ def account_name(info: dict) -> str:
 
 def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFile:
     """Read Enable Banking transactions of one account."""
-    transactions, pending = [], 0
+    transactions, pending, undated = [], 0, 0
     for number, item in enumerate(items, start=1):
         try:
             # Pending payments can still change, so wait until the bank books them.
             if item["status"] != "BOOK":
                 pending += 1
                 continue
-            transactions.append(_from_enable_banking(item, account, name))
+            day = item.get("booking_date") or item.get("value_date") or item.get("transaction_date")
+            if not day:
+                undated += 1
+                continue
+            transactions.append(_from_enable_banking(item, _date(day), account, name))
         except ImportFileError as error:
             raise ImportFileError(f"Transaction {number}: {error}") from None
         except KeyError as error:
@@ -129,24 +136,25 @@ def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFil
             raise ImportFileError(
                 f"Transaction {number} is not in Enable Banking's format (check transaction_amount)."
             ) from None
-    return ParsedFile(transactions, pending)
+    return ParsedFile(transactions, pending, undated)
 
 
-def _from_enable_banking(item: dict, account: str, account_name: str) -> Transaction:
+def _from_enable_banking(item: dict, day: str, account: str, account_name: str) -> Transaction:
     direction = item["credit_debit_indicator"]
     if direction not in ("DBIT", "CRDT"):
         raise ImportFileError("credit_debit_indicator must be DBIT or CRDT.")
     _require_eur(item["transaction_amount"]["currency"])
     other_party = item.get("creditor" if direction == "DBIT" else "debtor") or {}
-    payment_text = " ".join(item.get("remittance_information") or [])
+    payment_text = _clean(" ".join(item.get("remittance_information") or []))
     return Transaction(
         account=account,
         account_name=account_name,
-        booking_date=_date(item.get("booking_date")),
+        booking_date=day,
         cents=_cents(item["transaction_amount"]["amount"]),
         direction=direction,
-        description=_clean(other_party.get("name")) or _clean(payment_text),
+        description=_clean(other_party.get("name")) or payment_text,
         reference=item.get("entry_reference") or None,
+        payment_text=payment_text,
     )
 
 

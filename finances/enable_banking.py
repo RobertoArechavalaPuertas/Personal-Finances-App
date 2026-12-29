@@ -27,6 +27,7 @@ SESSION_ENDED = {
     "CLOSED_SESSION", "EXPIRED_SESSION", "REVOKED_SESSION", "SESSION_DOES_NOT_EXIST",
     "WRONG_SESSION_STATUS",
 }
+PERIOD_NOT_AVAILABLE = "WRONG_TRANSACTIONS_PERIOD"
 EXPLANATIONS = {
     "ASPSP_RATE_LIMIT_EXCEEDED": "The bank's daily limit of updates is used up. Try again tomorrow.",
     "ASPSP_TIMEOUT": "The bank took too long to answer. Try again later.",
@@ -149,11 +150,13 @@ class EnableBanking:
     def close_session(self, session_id: str) -> None:
         self._call("DELETE", f"/sessions/{quote(session_id, safe='')}")
 
-    def transactions(self, uid: str, since: date | None) -> list[dict]:
-        """Every transaction since a day, or the longest history the bank gives."""
+    def transactions(self, uid: str, since: date | None, longest: bool = False) -> list[dict]:
+        """Every transaction since a day. With `longest`, as far back as the bank gives."""
         # No Psu-* headers: they need the user's public address, which the app doesn't know.
         # Without them, many banks allow four updates a day.
-        params = {"date_from": since.isoformat()} if since else {"strategy": "longest"}
+        params = {"date_from": since.isoformat()} if since else {}
+        if longest:
+            params["strategy"] = "longest"
         found = []
         for _ in range(MAX_PAGES):
             data = self._call("GET", f"/accounts/{quote(uid, safe='')}/transactions", params=params)

@@ -216,9 +216,11 @@ def create_app(
             return bank_page(request, conn, 400, error=f"The bank was not connected.{reason}")
         try:
             with open_bank_client() as client:
-                bank.finish(conn, client, code, state)
+                warning = bank.finish(conn, client, code, state)
         except EnableBankingError as problem:
             return bank_page(request, conn, 400, error=str(problem))
+        if warning:
+            return bank_page(request, conn, error=warning)
         return RedirectResponse("/bank", 303)
 
     @app.get(bank.CALLBACK_PATH)
@@ -252,7 +254,12 @@ def create_app(
             with open_bank_client() as client:
                 bank.disconnect(conn, client, bank_name)
         except EnableBankingError as error:
-            return bank_page(request, conn, 502, error=str(error))
+            return bank_page(request, conn, 502, error=str(error), not_closed=bank_name)
+        return RedirectResponse("/bank", 303)
+
+    @app.post("/bank/forget")
+    def forget_bank(conn: Conn, bank_name: Annotated[str, Form(alias="bank")]):
+        bank.forget(conn, bank_name)
         return RedirectResponse("/bank", 303)
 
     @app.get("/load")
@@ -292,14 +299,20 @@ def _edit_categories(
 
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):
-    if uses_a_bank(conn) and not filename.lower().endswith(".json"):
+    is_from_a_bank = filename.lower().endswith(".json")
+    if uses_a_bank(conn) and not is_from_a_bank:
         return _load_error(request, conn, "Nothing was loaded. This app already uses a bank.")
+    if is_from_a_bank and (mixed := file_payments(conn)):
+        return _load_page(
+            request, conn, 400, error="Nothing was loaded. There are payments from a CSV or the sample.",
+            file_payments=mixed,
+        )
     try:
         parsed = parse(filename, raw)
     except ImportFileError as error:
         return _load_error(request, conn, f"Nothing was loaded. {error}")
     result = store(conn, parsed.transactions)
-    return _load_page(request, conn, result=result, pending=parsed.pending)
+    return _load_page(request, conn, result=result, parsed=parsed)
 
 
 def _load_error(request: Request, conn: sqlite3.Connection, message: str):
@@ -307,9 +320,9 @@ def _load_error(request: Request, conn: sqlite3.Connection, message: str):
 
 
 def _load_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
-    return templates.TemplateResponse(
-        request, "load.html", {"uses_a_bank": uses_a_bank(conn), **shown}, status_code=status
-    )
+    return templates.TemplateResponse(request, "load.html", {
+        "uses_a_bank": uses_a_bank(conn), "has_file_payments": bool(file_payments(conn)), **shown,
+    }, status_code=status)
 
 
 def _refusal(request: Request, password: str | None):

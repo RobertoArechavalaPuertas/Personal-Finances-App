@@ -4,9 +4,10 @@
 {% block main %}
 <h1>Load data</h1>
 {% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+{% if file_payments %}{% include "_file_payments.html" %}{% endif %}
 {% if result %}
 <p class="message" role="status">
-  {{ result.added }} new, {{ result.already_there }} already there{% if pending %}, {{ pending }} pending skipped{% endif %}.
+  {{ result.added }} new, {{ result.already_there }} already there{% if parsed.pending %}, {{ parsed.pending }} pending skipped{% endif %}{% if parsed.undated %}, {{ parsed.undated }} skipped because {{ "it has" if parsed.undated == 1 else "they have" }} no date{% endif %}.
   <a href="/dashboard">See this month</a>
 </p>
 {% endif %}
@@ -14,14 +15,20 @@
 <div class="message">
   <p>This app already uses a bank, so CSV files and sample data can't be loaded. A file and the bank name the
   same account differently: a payment that came both ways would count twice.</p>
+  {% if has_file_payments %}
+  <p>Enable Banking JSON files can't be loaded either, because there are payments from a CSV or the sample.</p>
+  {% else %}
   <p>Enable Banking JSON files are fine, because they name the account as the bank does.</p>
+  {% endif %}
 </div>
 {% endif %}
+{% if not (uses_a_bank and has_file_payments) %}
 <form class="card" method="post" action="/load" enctype="multipart/form-data">
   <label for="file">{{ "Enable Banking JSON file" if uses_a_bank else "CSV or Enable Banking JSON file" }}</label>
   <input id="file" type="file" name="file" accept="{{ ".json" if uses_a_bank else ".csv,.json" }}" required>
   <button>Load file</button>
 </form>
+{% endif %}
 {% if not uses_a_bank %}
 <form class="card" method="post" action="/load-sample">
   <p>Fake data to try the app: last month and this month.</p>

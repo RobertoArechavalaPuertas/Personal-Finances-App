@@ -7,7 +7,8 @@
 {% for r in results %}
 <p class="message{{ ' error' if r.error }}" role="status">
   {{ r.bank }}, {{ r.account }}:
-  {% if r.error %}{{ r.error }}{% else %}{{ r.added }} new, {{ r.already_there }} already there{% if r.pending %}, {{ r.pending }} pending skipped{% endif %}.{% endif %}
+  {% if r.error %}{{ r.error }}{% else %}{{ r.added }} new, {{ r.already_there }} already there{% if r.pending %}, {{ r.pending }} pending skipped{% endif %}{% if r.undated %}, {{ r.undated }} skipped because {{ "it has" if r.undated == 1 else "they have" }} no date{% endif %}.{% endif %}
+  {% if r.gap_since %}The bank no longer gives everything since <time>{{ r.gap_since }}</time>, so some payments may be missing.{% endif %}
 </p>
 {% endfor %}
 
@@ -33,6 +34,14 @@
     <input type="hidden" name="bank" value="{{ c.bank }}">
     <button class="secondary">Disconnect</button>
   </form>
+  {% if not_closed == c.bank %}
+  <form method="post" action="/bank/forget">
+    <p>You can remove the bank here without closing its access. That access may stay open until
+    <time>{{ c.valid_until.date() }}</time>, unless you end it on the bank's side.</p>
+    <input type="hidden" name="bank" value="{{ c.bank }}">
+    <button class="secondary">Remove from this app</button>
+  </form>
+  {% endif %}
 </section>
 {% endfor %}
 

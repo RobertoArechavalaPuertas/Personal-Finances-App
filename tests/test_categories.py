@@ -168,3 +168,19 @@ def test_delete_needs_another_existing_category(conn):
             categories.delete(conn, food, move_to=target)
     with pytest.raises(CategoryError):
         categories.delete(conn, 999, move_to=food)
+
+
+@pytest.mark.parametrize("one, other", [
+    ("BIZUM 600111222", "BIZUM 600333444"),
+    ("Bizum recibido de 600 111 222", "Bizum recibido de 600 333 444"),
+    ("TRANSFERENCIA A ES1200000001", "TRANSFERENCIA A ES1200000002"),
+])
+def test_numbers_tell_people_apart_when_there_is_no_name(conn, one, other):
+    first, second = add(conn, one, other)
+    categories.assign(conn, first, by_name(conn, "Home"), whole_merchant=True)
+    assert [category_of(conn, i) for i in (first, second)] == ["Home", "Uncategorized"]
+
+
+def test_numbers_are_still_ignored_next_to_a_name():
+    assert merchant_of("BIZUM ANA 600111222") == merchant_of("BIZUM ANA 1")
+    assert merchant_of("COMPRA TARJETA 1234 TALLER SOL") == merchant_of("COMPRA TARJETA 5678 TALLER SOL")

@@ -44,6 +44,8 @@ class FakeEnableBanking:
         self.errors = {}  # path -> (status, error code)
         self.requests = []
         self.started = None
+        self.sessions = 0
+        self.oldest_day = None  # the first day the bank still gives
 
     def client(self):
         return EnableBanking(self.key_file, httpx2.MockTransport(self.answer))
@@ -60,6 +62,9 @@ class FakeEnableBanking:
         if path in self.errors:
             status, code = self.errors[path]
             return httpx2.Response(status, json={"message": "Oops", "code": status, "error": code})
+        params = request.url.params
+        if self.oldest_day and params.get("strategy") != "longest" and params.get("date_from", "9") < str(self.oldest_day):
+            return httpx2.Response(422, json={"message": "Oops", "code": 422, "error": "WRONG_TRANSACTIONS_PERIOD"})
         return httpx2.Response(200, json=self.data(request, path))
 
     def data(self, request, path):
@@ -73,7 +78,8 @@ class FakeEnableBanking:
             return {"url": "https://auth.enablebanking.com/start", "authorization_id": "x"}
         if path == "/sessions":
             assert json.loads(request.content) == {"code": "good-code"}
-            return {"session_id": "session-1", "accounts": [
+            self.sessions += 1
+            return {"session_id": f"session-{self.sessions}", "accounts": [
                 {"uid": "uid-1", "identification_hash": "hash-1", "name": "Secret Person", "details": "Nómina"},
                 {"uid": "uid-2", "identification_hash": "hash-2", "name": "Secret Person", "product": "Ahorro"},
                 {"uid": None, "identification_hash": "hash-3", "details": "Closed"},
@@ -82,7 +88,7 @@ class FakeEnableBanking:
             assert request.method == "DELETE"
             return {"message": "OK"}
         payments = self.payments[path.split("/")[2]]
-        since = request.url.params.get("date_from", "")
+        since = max(request.url.params.get("date_from", ""), str(self.oldest_day or ""))
         payments = [p for p in payments if (p["booking_date"] or "9999") >= since]
         start = int(request.url.params.get("continuation_key", 0))
         end = start + self.page_size

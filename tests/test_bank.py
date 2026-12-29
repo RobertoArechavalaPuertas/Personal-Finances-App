@@ -204,3 +204,43 @@ def test_unusable_key_files(tmp_path):
     for path in (renamed, broken, tmp_path / "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee.pem"):
         with pytest.raises(EnableBankingError):
             EnableBanking(path)
+
+
+def test_an_account_left_for_months_can_be_updated(conn, api):
+    """Many banks only give the last 90 days and refuse an earlier start."""
+    connect(conn, api)
+    long_ago = date.today() - timedelta(days=100)
+    conn.execute("UPDATE bank_accounts SET last_updated = ?", (str(long_ago),))
+    conn.commit()
+    api.oldest_day = date.today() - timedelta(days=90)
+    api.payments["uid-1"] = [payment(str(date.today())), payment(str(long_ago))]
+    result = bank.update(conn, api.client())[1]
+    assert (result.added, result.error, result.gap_since) == (1, None, str(long_ago))
+    result = bank.update(conn, api.client())[1]
+    assert (result.added, result.gap_since) == (0, None)
+
+
+def test_a_payment_without_a_date_does_not_block_its_account(conn, api):
+    connect(conn, api)
+    today = str(date.today())
+    api.payments["uid-1"] = [payment(today), payment(None, "2.00"), payment(None, "3.00", value_date=today)]
+    result = bank.update(conn, api.client())[1]
+    assert (result.added, result.undated, result.error) == (2, 1, None)
+
+
+def test_connecting_again_closes_the_earlier_access(conn, api):
+    connect(conn, api)
+    connect(conn, api)
+    assert api.requests[-1][:2] == ("DELETE", "/sessions/session-1")
+    bank.disconnect(conn, api.client(), BANK)
+    assert api.requests[-1][:2] == ("DELETE", "/sessions/session-2")
+
+
+@pytest.mark.parametrize("error, warns", [((404, "SESSION_DOES_NOT_EXIST"), False), ((500, None), True)])
+def test_says_when_the_earlier_access_could_not_be_closed(conn, api, error, warns):
+    connect(conn, api)
+    api.errors["/sessions/session-1"] = error
+    bank.start(conn, api.client(), BANK)
+    warning = bank.finish(conn, api.client(), "good-code", api.started["state"])
+    assert bool(warning) == warns
+    assert len(bank.connections(conn)) == 1  # connected either way

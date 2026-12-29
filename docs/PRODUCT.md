@@ -32,11 +32,14 @@ I only choose its category.
 
 ## How money is counted
 Each category counts as an expense, as income or not at all. I can change that in the app.
+- **Built-in rules** read the name of the other party first, and then what the payment says.
 - **Transfers** between my own accounts are listed but are neither income nor expenses. Built-in rules
   only recognize "TRASPASO" and "OWN TRANSFER"; others need to be moved once.
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
 - **Pending** payments are skipped until the bank books them.
+- **A payment without a booking date** uses its value date, or its transaction date. Without any date it is skipped,
+  and the app says so.
 - **Balance** is income minus expenses: the result of the month, not the money in the account.
 
 "How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
@@ -54,21 +57,23 @@ The dashboard counts them each month and lists them with the reason. It only war
 - It still counts, and an opposite payment of the same amount is in another account, at most 3 days away: maybe a
   transfer between my accounts. If I mark only one half as a transfer, the other is still listed.
 
-Choosing a category by hand, for the payment or its merchant, ends the last three.
+Choosing a category by hand, for the payment or its merchant, ends the last three. If I then delete that category, or change how it counts, they can
+appear again until I confirm the category.
 
 ## Files or a bank, not both
 A CSV names an account in its own words and the bank by an identifier, so the same payment from both would count twice.
 - With a bank connected, or payments from one, CSV files and the sample can't be loaded. Enable Banking JSON files can:
   they use the bank's identifier.
+- With payments from a CSV or the sample, JSON files can't be loaded.
 - Before connecting a bank where there are payments from files, the app warns and suggests an empty database.
 
 ## What counts as the same merchant
-Case, accents, and shop or receipt numbers are ignored. For known names (Mercadona), all shops are one
+Case, accents, and shop or receipt numbers are ignored, unless only the number tells who it was: "BIZUM 600111222". For known names (Mercadona), all shops are one
 merchant. For others, the rest of the text must match, so the same shop in two cities may need moving twice.
 
 ## What counts as the same transaction
 Same account, amount and direction, plus either:
-- the same day, and the same bank reference or text; or
+- the same day, and the same text or bank reference, trying the text first; or
 - a day at most a week away, the same reference or text, and the old day is in the loaded period but the
   payment is no longer there. This covers banks correcting a date.
 
@@ -79,9 +84,13 @@ unless both the reference and the text differ.
 ## How updates work
 - The first update asks for the longest history the bank gives. Later ones read again from 14 days before the last
   update, to pick up corrections.
+- Many banks only give the last 90 days. After a longer time without updating, the app takes what there is and says
+  that some payments may be missing.
 - If one account fails, the others still update, and the failed one catches up next time.
 - Permission lasts up to 180 days, or less if the bank says so. Then I connect again; nothing is duplicated.
-- Disconnecting ends the app's access and keeps the payments already loaded.
+- Connecting a bank again closes the access given before.
+- Disconnecting ends the app's access and keeps the payments already loaded. If Enable Banking refuses, I can remove the
+  bank from the app, knowing that its access may stay open until it expires.
 
 ## Not yet
 - Automatic updates

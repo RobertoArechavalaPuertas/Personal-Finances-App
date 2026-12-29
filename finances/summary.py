@@ -16,6 +16,7 @@ class MonthTransaction:
     booking_date: str
     account_name: str
     description: str
+    payment_text: str
     signed_cents: int
     category: Category
     has_merchant: bool
@@ -62,7 +63,7 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     not_counted = Counter()
     for row in rows:
         signed = row["cents"] if row["direction"] == "CRDT" else -row["cents"]
-        category = categorizer.category_of(row["description"], row["category_id"])
+        category = categorizer.category_of(row["description"], row["category_id"], row["payment_text"])
         if category.kind == "income" or (category.kind == UNCATEGORIZED and signed > 0):
             income[category.name] += signed
         elif category.kind != "ignored":
@@ -74,8 +75,8 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
             set_off[category.name] += row["cents"]
         transactions.append(MonthTransaction(
             row["id"], row["booking_date"], row["account_name"], row["description"],
-            signed, category, bool(merchant_of(row["description"])),
-            categorizer.is_chosen(row["description"], row["category_id"]),
+            row["payment_text"], signed, category, bool(merchant_of(row["description"])),
+            categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
         ))
     return MonthSummary(
         income.most_common(), expenses.most_common(), transactions,

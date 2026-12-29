@@ -42,6 +42,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
 - Always: money in − money out = balance + not counted in − not counted out. `tests/test_totals.py` checks it.
 - A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
+- `description` is the other party, and names the merchant. `payment_text` is what the payment says. Rules read both.
+- `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.

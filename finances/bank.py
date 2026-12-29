@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 
-from finances.enable_banking import SESSION_ENDED, EnableBanking, EnableBankingError
+from finances.enable_banking import (
+    PERIOD_NOT_AVAILABLE, SESSION_ENDED, EnableBanking, EnableBankingError,
+)
 from finances.importers import ImportFileError, parse_bank_payments
 from finances.sync import store
 
@@ -38,6 +40,8 @@ class AccountUpdate:
     added: int = 0
     already_there: int = 0
     pending: int = 0
+    undated: int = 0
+    gap_since: str | None = None  # the bank no longer gives every payment since this day
     error: str | None = None
 
 
@@ -76,8 +80,11 @@ def start(conn: sqlite3.Connection, client: EnableBanking, bank_name: str) -> st
     return address
 
 
-def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: str) -> None:
-    """Complete a connection when the user comes back from the bank."""
+def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: str) -> str | None:
+    """Complete a connection when the user comes back from the bank.
+
+    Return a warning if the access it replaces could not be closed.
+    """
     oldest = (datetime.now(UTC) - TIME_TO_RETURN).isoformat()
     with conn:  # each start can be finished only once
         started = conn.execute(
@@ -88,6 +95,9 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
     if started is None:
         raise EnableBankingError("This connection was already used, or took too long. Start again.")
     session = client.open_session(code)
+    before = conn.execute(
+        "SELECT session_id, valid_until FROM bank_connections WHERE bank = ?", (started["bank"],)
+    ).fetchone()
     with conn:
         conn.execute("DELETE FROM bank_connections WHERE bank = ?", (started["bank"],))
         conn.execute(
@@ -98,6 +108,16 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
             "INSERT OR REPLACE INTO bank_accounts (bank, account, uid, name) VALUES (?, ?, ?, ?)",
             [(started["bank"], a.account, a.uid, a.name) for a in session.accounts],
         )
+    if before is None or before["session_id"] == session.id:
+        return None
+    try:
+        _close(client, before["session_id"])
+    except EnableBankingError as error:
+        return (
+            f"{started['bank']} is connected, but the access you gave before could not be closed. {error}"
+            f" It ends by itself on {before['valid_until'][:10]}."
+        )
+    return None
 
 
 def connections(conn: sqlite3.Connection) -> list[Connection]:
@@ -130,19 +150,35 @@ def _update_account(
     # The first time, right after giving permission, banks share the most history.
     since = row["last_updated"] and date.fromisoformat(row["last_updated"]) - DAYS_READ_AGAIN
     try:
-        items = client.transactions(row["uid"], since)
+        items, cut = _transactions(client, row["uid"], since)
         parsed = parse_bank_payments(items, row["account"], row["name"])
     except (EnableBankingError, ImportFileError) as error:
         return AccountUpdate(row["bank"], row["name"], error=str(error))
     result = store(conn, parsed.transactions)
+    # Nothing is missing if the payments still go back to the last update.
+    reached = any(t.booking_date <= row["last_updated"] for t in parsed.transactions) if cut else True
     with conn:
         conn.execute(
             "UPDATE bank_accounts SET last_updated = ? WHERE bank = ? AND account = ?",
             (today.isoformat(), row["bank"], row["account"]),
         )
     return AccountUpdate(
-        row["bank"], row["name"], result.added, result.already_there, parsed.pending
+        row["bank"], row["name"], result.added, result.already_there, parsed.pending, parsed.undated,
+        gap_since=row["last_updated"] if cut and not reached else None,
     )
+
+
+def _transactions(client: EnableBanking, uid: str, since: date | None) -> tuple[list[dict], bool]:
+    """The payments since a day, and whether the bank refused to go back that far."""
+    if since is None:
+        return client.transactions(uid, None, longest=True), False
+    try:
+        return client.transactions(uid, since), False
+    except EnableBankingError as error:
+        if error.code != PERIOD_NOT_AVAILABLE:
+            raise
+    # Many banks only give the last 90 days, some time after the permission.
+    return client.transactions(uid, since, longest=True), True
 
 
 def disconnect(conn: sqlite3.Connection, client: EnableBanking, bank_name: str) -> None:
@@ -152,10 +188,19 @@ def disconnect(conn: sqlite3.Connection, client: EnableBanking, bank_name: str) 
     ).fetchone()
     if row is None:
         return
+    _close(client, row["session_id"])
+    forget(conn, bank_name)
+
+
+def _close(client: EnableBanking, session_id: str) -> None:
     try:
-        client.close_session(row["session_id"])
+        client.close_session(session_id)
     except EnableBankingError as error:
         if error.code not in SESSION_ENDED:
             raise
+
+
+def forget(conn: sqlite3.Connection, bank_name: str) -> None:
+    """Remove a connection only from this app, for when Enable Banking refuses to end it."""
     with conn:
         conn.execute("DELETE FROM bank_connections WHERE bank = ?", (bank_name,))

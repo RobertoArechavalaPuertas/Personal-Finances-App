@@ -17,14 +17,19 @@ from finances.importers import Transaction
 MAX_DAYS_MOVED = 7
 
 # Each step pairs payments whose keys are equal. A key of None never matches.
+# The text goes before the reference: some references are only the position within the day,
+# and a stored payment keeps the category the user chose for it.
 SAME_DAY_STEPS: list[Callable] = [
-    lambda t: (_money(t), t.booking_date, t.reference, t.description),
-    lambda t: (_money(t), t.booking_date, t.reference) if t.reference else None,
+    lambda t: (_money(t), t.booking_date, t.description, t.payment_text, t.reference),
+    lambda t: (_money(t), t.booking_date, t.description, t.payment_text),
+    lambda t: (_money(t), t.booking_date, t.description, t.reference),
     lambda t: (_money(t), t.booking_date, t.description),
+    lambda t: (_money(t), t.booking_date, t.reference) if t.reference else None,
 ]
 MOVED_STEPS: list[Callable] = [
-    lambda t: (_money(t), t.reference) if t.reference else None,
+    lambda t: (_money(t), t.description, t.reference),
     lambda t: (_money(t), t.description),
+    lambda t: (_money(t), t.reference) if t.reference else None,
 ]
 
 
@@ -47,12 +52,12 @@ def store(conn: sqlite3.Connection, incoming: list[Transaction]) -> StoreResult:
             for row_id, txn in pairs:
                 conn.execute(
                     "UPDATE transactions SET account=?, account_name=?, booking_date=?, cents=?,"
-                    " direction=?, description=?, reference=? WHERE id=?",
+                    " direction=?, description=?, reference=?, payment_text=? WHERE id=?",
                     (*astuple(txn), row_id),
                 )
             conn.executemany(
                 "INSERT INTO transactions (account, account_name, booking_date, cents,"
-                " direction, description, reference) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " direction, description, reference, payment_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [astuple(txn) for txn in new],
             )
             added += len(new)
@@ -97,7 +102,8 @@ def _pair(stored, incoming, key, pairs, allowed) -> list[Transaction]:
 
 def _stored(conn: sqlite3.Connection, account: str) -> dict[int, Transaction]:
     rows = conn.execute(
-        "SELECT id, account, account_name, booking_date, cents, direction, description, reference"
+        "SELECT id, account, account_name, booking_date, cents, direction, description,"
+        " reference, payment_text"
         " FROM transactions WHERE account = ? ORDER BY id",
         (account,),
     )
