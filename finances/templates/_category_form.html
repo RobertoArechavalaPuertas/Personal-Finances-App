@@ -1,6 +1,7 @@
 {# Used in the window of the dashboard and, after a mistake, in a page of its own. #}
 <form method="post" action="/categories">
   {{ sent(filters) }}
+  {% if stay %}<input type="hidden" name="back" value="categories">{% endif %}
   <fieldset>
     <legend>Type</legend>
     <label><input type="radio" name="kind" value="expense" required{{ " checked" if kind != "income" }}> Expense</label>
@@ -11,7 +12,7 @@
     {%- if error %} aria-invalid="true" aria-describedby="problem"{% endif %}>
   <div class="buttons">
     <button>Save</button>
-    {% if error %}<a class="button secondary" href="{{ filters.address }}">Cancel</a>
+    {% if error %}<a class="button secondary" href="{{ filters.edit_categories if stay else filters.address }}">Cancel</a>
     {% else %}<button type="button" class="secondary" popovertarget="add-category" popovertargetaction="hide">Cancel</button>{% endif %}
   </div>
 </form>

@@ -11,7 +11,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Totals come only from the bank's payments. Nothing may create or delete a payment, or edit its amount, date or
   text. The user only chooses its category, and which expense a refund pays back. No manual expenses.
 - The owner is a data engineer: explain key decisions in plain language and ask about architecture changes.
-- The owner is designing the look. Work on behavior and keep pages plain unless asked.
+- The owner decides the look. Read `docs/DESIGN.md` before changing a page, reuse its parts, and don't redesign unless asked.
 
 ## Commands
 - Setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`
@@ -42,6 +42,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
   `/analytics` has the totals by category as charts; both carry their month in the menu (`menu_month`).
   `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
+- After a change, redirect with `_done`, which makes the next page say what was done. Its texts are in `DONE`.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
 - Charts are SVG made on the server, with classes: the policy also blocks `style` attributes. The order of the slice

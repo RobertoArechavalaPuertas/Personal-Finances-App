@@ -1,2 +1,19 @@
 {# A chevron pointing right. Styles turn it. #}
 {% macro chevron() %}<svg class="chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+{% set icons = {
+  "home": "M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z",
+  "dashboard": "M4 5a1 1 0 0 1 1-1h5v7H4zM13 4h6a1 1 0 0 1 1 1v3h-7zM4 14h7v6H5a1 1 0 0 1-1-1zM14 11h6v8a1 1 0 0 1-1 1h-5z",
+  "pie": "M11 4a8.5 8.5 0 1 0 9 9h-9zM15 3.6A8.6 8.6 0 0 1 20.4 9H15z",
+  "bank": "M3 10 12 4l9 6zM5.5 10v7M10 10v7M14 10v7M18.5 10v7M3 20h18",
+  "upload": "M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4",
+  "check": "m5 12.5 4.5 4.5L19 7.5",
+  "alert": "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.3",
+  "tag": "M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5zM8 8v.1",
+  "shield": "M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-5",
+  "people": "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.2M18 14.3c2 .9 3.2 2.7 3.5 5.7",
+  "plus": "M12 5v14M5 12h14",
+  "inbox": "M4 13l2.5-8h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 13h4.5l1.5 3h4l1.5-3H20",
+} %}
+{# Always beside a text that says the same. #}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="{{ icons[name] }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+{% macro logo() %}<svg class="logo" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect class="logo-back" width="32" height="32" rx="10"/><path class="logo-bars" d="M9 22v-5M16 22V10M23 22v-8" fill="none" stroke-width="3.6" stroke-linecap="round"/></svg>{% endmacro %}

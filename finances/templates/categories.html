@@ -1,46 +1,67 @@
 {% extends "base.html" %}
 {% from "_icons.html" import chevron %}
 {% from "_filters.html" import sent %}
+{% from "_parts.html" import alert, confirmed %}
 {% macro kind_options(selected) %}
 {% for kind, label in kinds.items() %}
 <option value="{{ kind }}"{{ " selected" if kind == selected }}>{{ label }}</option>
 {% endfor %}
 {% endmacro %}
+{% set meaning = {
+  "expense": "Add up to your expenses. A refund lowers them.",
+  "income": "Add up to your income.",
+  "ignored": "Left out of the totals, such as moves between your own accounts.",
+} %}
 {% block title %}Edit categories{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<h1>Edit categories</h1>
-{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
-<p><a href="{{ filters.address }}">Back to the dashboard</a></p>
+<a class="back-link" href="{{ filters.address }}">Back to the dashboard</a>
+<div class="page-head">
+  <div>
+    <h1>Edit categories</h1>
+    <p class="lead">Open one to rename it, change how it counts or delete it.</p>
+  </div>
+  <button type="button" popovertarget="add-category">Add category</button>
+</div>
+{% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
 {% for kind, label in kinds.items() %}
 {% set group = categories | selectattr("kind", "equalto", kind) | list %}
 {% if group %}
-<h2>{{ label }}</h2>
-<div class="chips">
+<section class="kind">
+  <h2><span class="badge {{ {"expense": "error", "income": "success"}.get(kind, "") }}">{{ label }}</span></h2>
+  <p class="hint">{{ meaning[kind] }}</p>
+  <div class="card">
   {% for c in group %}
   <details name="category">
-    <summary>{{ c.name }}{{ chevron() }}</summary>
-    <form method="post" action="/categories/{{ c.id }}">
+    <summary class="row"><span class="what">{{ c.name }}</span>{{ chevron() }}</summary>
+    <div class="panel">
+      <form method="post" action="/categories/{{ c.id }}">
+        {{ sent(filters) }}
+        <label for="n{{ c.id }}">Name</label>
+        <input id="n{{ c.id }}" type="text" name="name" value="{{ c.name }}" maxlength="40" required autocomplete="off">
+        <label for="k{{ c.id }}">Counts as</label>
+        <select id="k{{ c.id }}" name="kind">{{ kind_options(c.kind) }}</select>
+        <div class="buttons"><button>Save</button></div>
+      </form>
+      {% call confirmed("delete-" ~ c.id, "Delete", "Delete " ~ c.name ~ "?", "/categories/" ~ c.id ~ "/delete", "Delete") %}
       {{ sent(filters) }}
-      <label for="n{{ c.id }}">Name</label>
-      <input id="n{{ c.id }}" type="text" name="name" value="{{ c.name }}" maxlength="40" required autocomplete="off">
-      <label for="k{{ c.id }}">Counts as</label>
-      <select id="k{{ c.id }}" name="kind">{{ kind_options(c.kind) }}</select>
-      <div class="buttons"><button>Save</button></div>
-    </form>
-    <form method="post" action="/categories/{{ c.id }}/delete">
-      {{ sent(filters) }}
-      <label for="m{{ c.id }}">Delete it and move its payments to</label>
+      <p>Its payments are not deleted: they move to the category you choose.</p>
+      <label for="m{{ c.id }}">Move its payments to</label>
       <select id="m{{ c.id }}" name="move_to">
         {% for other in categories if other.id != c.id %}
         <option value="{{ other.id }}"{{ " selected" if other.kind == uncategorized }}>{{ other.name }}</option>
         {% endfor %}
       </select>
-      <div class="buttons"><button class="secondary">Delete</button></div>
-    </form>
+      {% endcall %}
+    </div>
   </details>
   {% endfor %}
-</div>
+  </div>
+</section>
 {% endif %}
 {% endfor %}
+<div class="window new-category" id="add-category" popover role="dialog" aria-labelledby="add-category-title">
+  <h2 id="add-category-title">Add category</h2>
+  {% with stay = true, error = none %}{% include "_category_form.html" %}{% endwith %}
+</div>
 {% endblock %}

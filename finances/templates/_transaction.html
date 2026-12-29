@@ -1,18 +1,41 @@
 {% from "_icons.html" import chevron %}
+{% macro hidden(fields) %}
+{% for name, value in fields.items() %}
+<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}
+{% endmacro %}
 {% macro unlink(refund_id, listed_id, name, fields) %}
 <form method="post" action="/pays-back/{{ refund_id }}/undo">
   <input type="hidden" name="transaction_id" value="{{ listed_id }}">
-  {% for name, value in fields.items() %}
-  <input type="hidden" name="{{ name }}" value="{{ value }}">
-  {% endfor %}
-  <button class="secondary" aria-label="Unlink {{ name or "(no description)" }}">Unlink</button>
+  {{ hidden(fields) }}
+  <button class="secondary small" aria-label="Unlink {{ name or "(no description)" }}">Unlink</button>
 </form>
+{% endmacro %}
+{# The first letter of who it was with. Its color says how the payment counts. #}
+{% macro avatar(t) %}
+<span class="avatar {{ "todo" if t.category.kind == "uncategorized" else "out-of-totals" if t.category.kind == "ignored" else "money-in" if t.category.kind == "income" }}" aria-hidden="true">{{ (t.description or "?")[0] | upper }}</span>
+{% endmacro %}
+{# Payments under the day they belong to, newest first. `reasons` is by payment id. #}
+{% macro transactions_by_day(transactions, categories, fields, reasons={}, with_year=false) %}
+<div class="card payments">
+  {% for day, payments in transactions | groupby("booking_date") | reverse %}
+  <section>
+    <h3>{{ day | day_name }}{{ " " ~ day[:4] if with_year }}</h3>
+    <ul>
+      {% for t in payments %}
+      {{ transaction(t, categories, fields, reasons.get(t.id, [])) }}
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
 {% endmacro %}
 {# One payment of a list, with the form to choose its category. `fields` say where to go back. #}
 {% macro transaction(t, categories, fields, reasons=[]) %}
 <li class="transaction" id="t{{ t.id }}">
   <details>
     <summary class="row">
+      {{ avatar(t) }}
       <span class="what">
         <span class="description">{{ t.description or "(no description)" }}</span>
         <span class="category">{{ t.category.name }}</span>
@@ -20,59 +43,63 @@
         {% if t.pays_back %}<span class="note">Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | short_date }}</span>{% endif %}
         {% if reasons %}<span class="reason">{{ reasons | join(". ") }}</span>{% endif %}
       </span>
-      <span class="when">
-        <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
-        <span class="date">{{ t.booking_date | short_date }}</span>
-      </span>
+      <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
       {{ chevron() }}
     </summary>
-    <form method="post" action="/assign">
-      <input type="hidden" name="transaction_id" value="{{ t.id }}">
-      {% for name, value in fields.items() %}
-      <input type="hidden" name="{{ name }}" value="{{ value }}">
-      {% endfor %}
-      <label for="c{{ t.id }}">Move to</label>
-      <select id="c{{ t.id }}" name="category_id">
-        {% for category in categories %}
-        <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
-        {% endfor %}
-      </select>
-      <div class="buttons">
-        {% if t.has_merchant %}
-        <button name="applies_to" value="merchant">All from this merchant</button>
+    <div class="panel">
+      <form method="post" action="/assign">
+        <input type="hidden" name="transaction_id" value="{{ t.id }}">
+        {{ hidden(fields) }}
+        <label for="c{{ t.id }}">Category</label>
+        <select id="c{{ t.id }}" name="category_id">
+          {% for category in categories %}
+          <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint" id="h{{ t.id }}">Save it for</p>
+        <div class="buttons" role="group" aria-labelledby="h{{ t.id }}">
+          {% if t.has_merchant %}
+          <button name="applies_to" value="merchant">All from this merchant</button>
+          {% endif %}
+          <button class="secondary" name="applies_to" value="payment">Only this one</button>
+        </div>
+      </form>
+      {% if t.pays_back %}
+      <div class="shared">
+        <p>Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | full_date }}, <b class="amount">{{ -t.pays_back.cents | money }}</b>.
+        Choosing a category for only this one unlinks it.</p>
+        {% if t.pays_back.booking_date[:7] != t.booking_date[:7] %}
+        <p>This money counts in {{ t.booking_date | month_name }}, the month of its bank date, not in {{ t.pays_back.booking_date | month_name }}.</p>
         {% endif %}
-        <button class="secondary" name="applies_to" value="payment">Only this one</button>
+        {{ unlink(t.id, t.id, t.pays_back.description, fields) }}
       </div>
-    </form>
-    {% if t.pays_back %}
-    <div class="shared">
-      <p>Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | full_date }}, {{ -t.pays_back.cents | money }}.
-      Choosing a category for only this one unlinks it.</p>
-      {% if t.pays_back.booking_date[:7] != t.booking_date[:7] %}
-      <p>This money counts in {{ t.booking_date | month_name }}, the month of its bank date, not in {{ t.pays_back.booking_date | month_name }}.</p>
+      {% elif t.signed_cents > 0 %}
+      <div class="shared">
+        <p>Did someone return part of something you paid?</p>
+        <a class="button secondary" href="/pays-back/{{ t.id }}?{{ fields | urlencode }}">Pays back an expense</a>
+      </div>
       {% endif %}
-      {{ unlink(t.id, t.id, t.pays_back.description, fields) }}
-    </div>
-    {% elif t.signed_cents > 0 %}
-    <p><a class="button secondary" href="/pays-back/{{ t.id }}?{{ fields | urlencode }}">Pays back an expense</a></p>
-    {% endif %}
-    {% if t.paid_back %}
-    <div class="shared">
-      <p>Paid back:</p>
-      <ul>
-        {% for r in t.paid_back %}
-        <li>
-          <span>{{ r.description or "(no description)" }}, {{ r.booking_date | full_date }}, {{ r.cents | signed_money }}</span>
-          {{ unlink(r.id, t.id, r.description, fields) }}
-        </li>
+      {% if t.paid_back %}
+      <div class="shared">
+        <p><b>Paid back</b></p>
+        <ul>
+          {% for r in t.paid_back %}
+          <li>
+            <span>{{ r.description or "(no description)" }}, {{ r.booking_date | full_date }}, {{ r.cents | signed_money }}</span>
+            {{ unlink(r.id, t.id, r.description, fields) }}
+          </li>
+          {% endfor %}
+        </ul>
+        {% for r in t.paid_back if r.booking_date[:7] != t.booking_date[:7] %}
+        <p>{{ r.description or "(no description)" }} counts in {{ r.booking_date | month_name }}, the month of its bank date.</p>
         {% endfor %}
-      </ul>
-      {% for r in t.paid_back if r.booking_date[:7] != t.booking_date[:7] %}
-      <p>{{ r.description or "(no description)" }} counts in {{ r.booking_date | month_name }}, the month of its bank date.</p>
-      {% endfor %}
+      </div>
+      {% endif %}
+      <dl class="facts">
+        {% if t.payment_text and t.payment_text != t.description %}<div><dt>Bank's text</dt><dd>{{ t.payment_text }}</dd></div>{% endif %}
+        <div><dt>Account</dt><dd>{{ t.account_name }}</dd></div>
+      </dl>
     </div>
-    {% endif %}
-    <p class="date">{% if t.payment_text and t.payment_text != t.description %}{{ t.payment_text }}<br>{% endif %}{{ t.account_name }}</p>
   </details>
 </li>
 {% endmacro %}

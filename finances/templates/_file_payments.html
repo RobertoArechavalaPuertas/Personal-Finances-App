@@ -1,7 +1,10 @@
 {# Expects file_payments: how many payments came from files, and their accounts. #}
 <div class="message error" role="alert">
+  {% from "_icons.html" import icon %}{{ icon("alert") }}
+  <div>
   <p><strong>{{ file_payments.count }} {{ "payment here comes" if file_payments.count == 1 else "payments here come" }} from a
   file or the sample</strong> ({{ file_payments.accounts | join(", ") }}). If the bank sends the same payments, they will count twice.</p>
   <p>It is better to start with a new, empty database: stop the app and follow "Start with an empty database" in
   the README. Nothing is deleted, and what you have now stays in its file.</p>
+  </div>
 </div>

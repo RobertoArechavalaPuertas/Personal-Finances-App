@@ -1,0 +1,30 @@
+{% from "_icons.html" import icon %}
+{# A box that says something: tone is "info", "success", "warning" or "error". #}
+{% macro alert(tone, role="") %}
+<div class="message{{ " " ~ tone if tone != "info" }}"{% if role %} role="{{ role }}"{% endif %}>
+  {{ icon("check" if tone == "success" else "alert" if tone in ("warning", "error") else "inbox") }}
+  <div>{{ caller() }}</div>
+</div>
+{% endmacro %}
+{# When there is nothing to show: what that means, and what to do. #}
+{% macro empty(icon_name, title) %}
+<div class="empty">
+  <span class="tile">{{ icon(icon_name) }}</span>
+  <p class="empty-title">{{ title }}</p>
+  {{ caller() }}
+</div>
+{% endmacro %}
+{# A button that asks before doing something hard to undo. The caller has the form's own fields. #}
+{% macro confirmed(id, opens, title, action, button) %}
+<button type="button" class="danger quiet" popovertarget="{{ id }}">{{ opens }}</button>
+<div class="window" id="{{ id }}" popover role="dialog" aria-labelledby="{{ id }}-title">
+  <h2 id="{{ id }}-title">{{ title }}</h2>
+  <form method="post" action="{{ action }}">
+    {{ caller() }}
+    <div class="buttons">
+      <button class="danger">{{ button }}</button>
+      <button type="button" class="secondary" popovertarget="{{ id }}" popovertargetaction="hide">Cancel</button>
+    </div>
+  </form>
+</div>
+{% endmacro %}

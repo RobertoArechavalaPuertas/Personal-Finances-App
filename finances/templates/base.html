@@ -1,29 +1,41 @@
 <!doctype html>
+{% from "_icons.html" import icon, logo %}
 {% set path = request.url.path %}
 {# The dashboard and the charts keep the month when going from one to the other. #}
 {% set kept = "?month=" ~ menu_month if menu_month else "" %}
 {% set sections = [
-  ("/", "Home", path == "/"),
-  ("/dashboard" ~ kept, "Dashboard", path.startswith(("/dashboard", "/categories", "/new", "/pays-back"))),
-  ("/analytics" ~ kept, "Analytics", path == "/analytics"),
-  ("/bank", "Bank", path.startswith("/bank")),
-  ("/load", "Load data", path.startswith("/load")),
+  ("/", "Home", "home", path == "/"),
+  ("/dashboard" ~ kept, "Dashboard", "dashboard", path.startswith(("/dashboard", "/categories", "/new", "/pays-back"))),
+  ("/analytics" ~ kept, "Analytics", "pie", path == "/analytics"),
+  ("/bank", "Bank", "bank", path.startswith("/bank")),
+  ("/load", "Load data", "upload", path.startswith("/load")),
 ] %}
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1a25" media="(prefers-color-scheme: dark)">
+  <title>{% block title %}{% endblock %} · Personal Finances</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <nav aria-label="Main">
-    <ul>
-      {% for address, name, current in sections %}
-      <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %} data-name="{{ name }}">{{ name }}</a></li>
-      {% endfor %}
-    </ul>
-  </nav>
-  <main{% block main_class %}{% endblock %}>{% block main %}{% endblock %}</main>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="top">
+    <div class="bar">
+      <a class="brand" href="/">{{ logo() }}<span>Personal Finances</span></a>
+      {# On a phone, the menu is a bar at the bottom of the screen. #}
+      <nav aria-label="Main">
+        <ul>
+          {% for address, name, image, current in sections %}
+          <li><a href="{{ address }}"{% if current %} aria-current="page"{% endif %}>{{ icon(image) }}<span data-name="{{ name }}">{{ name }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="content"{% block main_class %}{% endblock %}>{% block main %}{% endblock %}</main>
+  {% if done %}<p class="toast" role="status">{{ icon("check") }}{{ done }}</p>{% endif %}
 </body>
 </html>

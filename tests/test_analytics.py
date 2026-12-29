@@ -128,7 +128,7 @@ def test_same_totals_as_the_cards(client):
          ("2026-01-06", "TRASPASO", "-400.00"), ("2026-01-07", "BIZUM ANA", "5.00"))
     cards = re.findall(r"<dt>.*?</dt><dd>(.*?)</dd>", client.get("/dashboard?month=2026-01").text)
     expenses, income = charts(client)
-    assert (total(income), total(expenses)) == ("€1,505.00", "€70.00") == tuple(cards[:2])
+    assert ("€1,435.00", total(income), total(expenses)) == ("€1,435.00", "€1,505.00", "€70.00") == tuple(cards[:3])
     assert listed(expenses) == [("Food", "€50.00", "71.4%"), ("Shopping", "€20.00", "28.6%")]
     assert listed(income) == [("Salary", "€1,500.00", "99.7%"), ("Uncategorized", "€5.00", "0.3%")]
     assert "Transfers" not in expenses + income
@@ -142,7 +142,7 @@ def test_a_linked_refund_is_already_taken_off(client, tmp_path):
     conn.close()
     expenses, income = charts(client)
     assert total(expenses) == "€20.00" and listed(expenses) == [("Eating out", "€20.00", "100.0%")]
-    assert total(income) == "€0.00" and "No income this month." in income and "<svg" not in income
+    assert total(income) == "€0.00" and "No income this month." in income and "<path class=" not in income
 
 
 def test_negative_and_zero_categories_are_only_listed(client):

@@ -54,6 +54,10 @@ def full_date(day: str) -> str:
     return f"{short_date(day)} {day[:4]}"
 
 
+def day_name(day: str) -> str:
+    return f"{date.fromisoformat(day):%A} {short_date(day)}"
+
+
 def month_name(day: str) -> str:
     return f"{date.fromisoformat(day):%B %Y}"
 
@@ -72,10 +76,28 @@ def sent_filters(
 Asked = Annotated[FilterValues, Depends(asked_filters)]
 Sent = Annotated[FilterValues, Depends(sent_filters)]
 
-templates = Jinja2Templates(directory=HERE / "templates")
+# Said once, on the page after the change. The browser keeps only the key, for some seconds.
+DONE = {
+    "payment": "Category saved.",
+    "merchant": "Category saved for this merchant.",
+    "linked": "Linked. It now lowers that expense.",
+    "unlinked": "Unlinked.",
+    "confirmed": "Suggestions accepted.",
+    "created": "Category added.",
+    "updated": "Category saved.",
+    "deleted": "Category deleted.",
+    "connected": "Bank connected. Now update its payments.",
+    "disconnected": "Bank disconnected.",
+}
+
+templates = Jinja2Templates(
+    directory=HERE / "templates",
+    context_processors=[lambda request: {"done": DONE.get(request.cookies.get("done", ""))}],
+)
 templates.env.filters["money"] = money
 templates.env.filters["short_date"] = short_date
 templates.env.filters["full_date"] = full_date
+templates.env.filters["day_name"] = day_name
 templates.env.filters["month_name"] = month_name
 templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
 
@@ -102,6 +124,8 @@ def create_app(
     async def protect(request: Request, call_next):
         response = _refusal(request, password, private) or await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        if "done" in request.cookies and response.headers.get("content-type", "").startswith("text/html"):
+            response.delete_cookie("done")
         return response
 
     def connection() -> Iterator[sqlite3.Connection]:
@@ -166,7 +190,7 @@ def create_app(
     @app.post("/new/confirm")
     def confirm_new_payments(conn: Conn, up_to: Annotated[int, Form()]):
         inbox.confirm(conn, up_to)
-        return RedirectResponse("/new", 303)
+        return _done("confirmed", "/new")
 
     @app.post("/assign")
     def assign_category(
@@ -183,7 +207,7 @@ def create_app(
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
-        return came_from.again(conn, before, transaction_id)
+        return came_from.again(conn, before, transaction_id, applies_to)
 
     def expenses_page(
         request: Request, conn: sqlite3.Connection, refund_id: int, came_from: "ListShown",
@@ -227,7 +251,7 @@ def create_app(
             shared.link(conn, refund_id, expense_id)
         except shared.SharedError as error:
             return expenses_page(request, conn, refund_id, came_from, error=str(error))
-        return came_from.again(conn, before, refund_id)
+        return came_from.again(conn, before, refund_id, "linked")
 
     @app.post("/pays-back/{refund_id}/undo")
     def unlink_refund(
@@ -237,7 +261,7 @@ def create_app(
         came_from = _list(conn, sent, back)
         before = came_from.ids(conn)
         shared.unlink(conn, refund_id)
-        return came_from.again(conn, before, transaction_id)
+        return came_from.again(conn, before, transaction_id, "unlinked")
 
     @app.get("/categories")
     def edit_categories(request: Request, conn: Conn, asked: Asked):
@@ -245,15 +269,18 @@ def create_app(
 
     @app.post("/categories")
     def create_category(
-        request: Request, conn: Conn, sent: Sent, name: OptionalText = "", kind: OptionalText = ""
+        request: Request, conn: Conn, sent: Sent, name: OptionalText = "", kind: OptionalText = "",
+        back: OptionalText = "",
     ):
         try:
             categories.create(conn, name, kind)
         except CategoryError as error:
             return templates.TemplateResponse(request, "category_new.html", {
                 "filters": _filters(conn, sent), "error": str(error), "name": name, "kind": kind,
+                "stay": back == "categories",
             }, status_code=400)
-        return RedirectResponse(_filters(conn, sent).address, 303)
+        filters = _filters(conn, sent)
+        return _done("created", filters.edit_categories if back == "categories" else filters.address)
 
     @app.post("/categories/{category_id}")
     def update_category(
@@ -264,7 +291,7 @@ def create_app(
             categories.update(conn, category_id, name, kind)
         except CategoryError as error:
             return _edit_categories(request, conn, sent, str(error))
-        return RedirectResponse(_filters(conn, sent).edit_categories, 303)
+        return _done("updated", _filters(conn, sent).edit_categories)
 
     @app.post("/categories/{category_id}/delete")
     def delete_category(
@@ -275,7 +302,7 @@ def create_app(
             categories.delete(conn, category_id, move_to)
         except CategoryError as error:
             return _edit_categories(request, conn, sent, str(error))
-        return RedirectResponse(_filters(conn, sent).edit_categories, 303)
+        return _done("deleted", _filters(conn, sent).edit_categories)
 
     def bank_page(request: Request, conn: sqlite3.Connection, status: int = 200, **shown):
         try:
@@ -338,7 +365,7 @@ def create_app(
             return bank_page(request, conn, 400, error=str(problem))
         if warning:
             return bank_page(request, conn, error=warning)
-        return RedirectResponse("/bank", 303)
+        return _done("connected", "/bank")
 
     @app.get(bank.CALLBACK_PATH)
     def return_from_bank(
@@ -371,12 +398,12 @@ def create_app(
                 bank.disconnect(conn, client, bank_name)
         except EnableBankingError as error:
             return bank_page(request, conn, 502, error=str(error), not_closed=bank_name)
-        return RedirectResponse("/bank", 303)
+        return _done("disconnected", "/bank")
 
     @app.post("/bank/forget")
     def forget_bank(conn: Conn, bank_name: Annotated[str, Form(alias="bank")]):
         bank.forget(conn, bank_name)
-        return RedirectResponse("/bank", 303)
+        return _done("disconnected", "/bank")
 
     @app.get("/load")
     def load_page(request: Request, conn: Conn):
@@ -396,6 +423,13 @@ def create_app(
         return _load(request, conn, "sample.csv", sample_csv(date.today()).encode())
 
     return app
+
+
+def _done(what: str, address: str) -> RedirectResponse:
+    """Go to a page that says what was done."""
+    response = RedirectResponse(address, 303)
+    response.set_cookie("done", what, max_age=30, httponly=True, samesite="lax")
+    return response
 
 
 @dataclass(frozen=True)
@@ -420,11 +454,11 @@ class ListShown:
         reasons = to_review(conn, month, transactions) if self.filters.review else {}
         return [t.id for t in self.filters.apply(transactions, reasons)]
 
-    def again(self, conn: sqlite3.Connection, before: list[int], changed: int) -> RedirectResponse:
+    def again(self, conn: sqlite3.Connection, before: list[int], changed: int, done: str) -> RedirectResponse:
         """Go back to the list after a change in one of its payments."""
         place = place_after(before, set(self.ids(conn)), changed)
         nowhere = "#transactions" if self.filters else ""
-        return RedirectResponse(self.address + (f"#t{place}" if place else nowhere), 303)
+        return _done(done, self.address + (f"#t{place}" if place else nowhere))
 
 
 def _list(conn: sqlite3.Connection, values: FilterValues, back: str) -> ListShown:

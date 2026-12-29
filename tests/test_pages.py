@@ -55,7 +55,7 @@ def picker(page):
 
 
 def current_page(page):
-    return re.findall(r'<a [^>]*aria-current="page"[^>]*>(.*?)</a>', page)
+    return re.findall(r'<a [^>]*aria-current="page"[^>]*>.*?<span[^>]*>(.*?)</span></a>', page)
 
 
 def link(page, label):
@@ -68,7 +68,9 @@ def test_landing(client):
     assert re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.search(r"<h1.*?</h1>", main, re.S)[0])).strip() == (
         "Smarter money Brighter future"
     )
-    assert re.findall(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', main) == [("/dashboard", "Track +")]
+    assert re.findall(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', main) == [
+        ("/dashboard", "Open my dashboard"), ("/bank", "Connect a bank"),
+    ]
     assert '<img src="/static/piggy-bank.webp" width="1536" height="1024" alt="">' in main
     assert "€" not in response.text and "MERCADONA" not in response.text
     image = client.get("/static/piggy-bank.webp")
@@ -119,7 +121,7 @@ def test_dashboard_has_everything_in_order(client):
 def test_three_cards_in_order(client):
     cards = re.search(r'<dl class="totals".*?</dl>', dashboard(client), re.S)[0]
     assert re.findall(r"<div[^>]*><dt>(.*?)</dt><dd>(.*?)</dd></div>", cards) == [
-        ("Income", "€1,500.00"), ("Expenses", "€254.00"), ("Balance", "€1,246.00"),
+        ("Balance", "€1,246.00"), ("Income", "€1,500.00"), ("Expenses", "€254.00"),
     ]
 
 
@@ -192,7 +194,7 @@ def test_amounts_have_a_sign_and_a_color(client):
 2026-03-05,TRASPASO AHORRO,30.00,EUR,Main,e
 """)})
     page = dashboard(client, month="2026-03")
-    listed = page[page.index('id="transactions"'):page.index("</section>")]
+    listed = page[page.index('id="transactions"'):page.index('id="add-category"')]
     assert re.findall(r'<span class="(amount[^"]*)">(.*?)</span>', listed) == [
         ("amount", "+€30.00"),
         ("amount", "−€250.00"),
@@ -233,12 +235,10 @@ def test_nothing_found_offers_all_categories(client):
     travel = category_id(client, "Travel")
     page = dashboard(client, category=travel)
     assert shown(page) == []
-    assert (
-        'Nothing in Travel this month. <a href="/dashboard?month=2026-01#transactions">See all categories</a>'
-    ) in page
+    assert "Nothing in Travel this month." in page
+    assert '<a href="/dashboard?month=2026-01#transactions">See all categories</a>' in page
     empty = dashboard(client, month="2024-01", category=travel)
-    assert "See all categories" not in empty
-    assert f'<a href="/dashboard?month=2026-01&amp;category={travel}">Go to the latest month with data</a>' in empty
+    assert f'href="/dashboard?month=2026-01&amp;category={travel}">Go to the latest month with data</a>' in empty
 
 
 def window(page):
@@ -290,7 +290,7 @@ def test_edit_categories_page(client):
     assert address == f"/categories?month=2026-01&category={food}"
     page = client.get(address).text
     assert current_page(page) == ["Dashboard"]
-    assert f'<a href="/dashboard?month=2026-01&amp;category={food}">Back to the dashboard</a>' in page
+    assert f'href="/dashboard?month=2026-01&amp;category={food}">Back to the dashboard</a>' in page
 
     where = {"month": "2026-01", "category": food}
     response = client.post(

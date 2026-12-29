@@ -1,72 +1,76 @@
 {% extends "base.html" %}
-{% from "_icons.html" import chevron %}
+{% from "_icons.html" import chevron, icon %}
 {% from "_filters.html" import sent %}
 {% from "_month.html" import month_picker %}
-{% from "_transaction.html" import transaction %}
+{% from "_parts.html" import empty %}
+{% from "_transaction.html" import transactions_by_day %}
 {% block title %}Dashboard{% endblock %}
 {% block main %}
-{% if new_count %}
-<p class="message"><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>
-{% endif %}
-{% for problem in bank_problems %}
-<p class="message error" role="status">{{ problem }} <a href="/bank">Go to Bank</a></p>
-{% endfor %}
 {{ month_picker(filters.month, filters.previous.address, filters.next.address) }}
 
 {# Always the whole month, also when only one category is listed below. #}
 <dl class="totals">
+  <div class="balance"><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
   <div class="income"><dt>Income</dt><dd>{{ summary.income | money }}</dd></div>
   <div class="expenses"><dt>Expenses</dt><dd>{{ summary.expenses | money }}</dd></div>
-  <div><dt>Balance</dt><dd>{{ summary.balance | money }}</dd></div>
 </dl>
 
+{% if bank_problems or new_count or (reasons and not filters.review) %}
+<div class="notices">
+  {% for problem in bank_problems %}
+  <div class="message error" role="status">{{ icon("alert") }}<p>{{ problem }} <a href="/bank">Go to Bank</a></p></div>
+  {% endfor %}
+  {% if new_count %}
+  <div class="message whole">{{ icon("inbox") }}<p><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>{{ chevron() }}</div>
+  {% endif %}
+  {% if reasons and not filters.review %}
+  <div class="message warning whole">{{ icon("alert") }}<p><a href="{{ filters.to_review().address }}#transactions">{{ reasons | length }} to review</a></p>{{ chevron() }}</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="board">
 <div class="tools">
-<div class="actions">
   <button class="secondary" type="button" popovertarget="add-category">Add category</button>
-  {% if reasons %}<a href="{{ filters.to_review().address }}#transactions">{{ reasons | length }} to review</a>{% endif %}
+  {% include "_breakdown.html" %}
+  <details class="picker card">
+    <summary><span>Category: <b>{{ filters.category.name if filters.category else "All categories" }}</b></span>{{ chevron() }}</summary>
+    <ul>
+      <li><a href="{{ filters.with_category(None).address }}#transactions"{{ ' aria-current="true"' | safe if not filters.category and not filters.review }}>All categories</a></li>
+      {% for c in categories %}
+      <li><a href="{{ filters.with_category(c).address }}#transactions"{{ ' aria-current="true"' | safe if c == filters.category }}>{{ c.name }}</a></li>
+      {% endfor %}
+    </ul>
+    <p><a href="{{ filters.edit_categories }}">Edit categories</a></p>
+  </details>
 </div>
-{% include "_breakdown.html" %}
+
+<section id="transactions">
+  <div class="section-head">
+    <h2>{% if filters.review %}To review{% else %}Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}{% endif %}</h2>
+    {% if filters.review or filters.category %}<a href="{{ filters.with_category(None).address }}#transactions">{{ "See all transactions" if filters.review else "See all categories" }}</a>
+    {% elif transactions %}<span class="hint">{{ transactions | length }} this month</span>{% endif %}
+  </div>
+  {% if transactions %}
+  {% if filters.review %}<p class="hint">Choose a category for each one. Nothing changes until you do.</p>{% endif %}
+  {{ transactions_by_day(transactions, categories, filters.values, reasons if filters.review else {}) }}
+  {% elif summary.transactions and filters.review %}
+  {% call empty("check", "Nothing to review this month.") %}<p>Every payment has a category that makes sense.</p>{% endcall %}
+  {% elif summary.transactions %}
+  {% call empty("tag", "Nothing in " ~ filters.category.name ~ " this month.") %}<p>Try another category, or another month.</p>{% endcall %}
+  {% else %}
+  {% call empty("inbox", "No transactions this month.") %}
+  {% if latest and latest != filters %}<p><a class="button secondary" href="{{ latest.address }}">Go to the latest month with data</a></p>
+  {% elif not latest %}<p>Connect your bank, or load a file, to see your money here.</p>
+  <div class="buttons"><a class="button" href="/bank">Connect a bank</a><a class="button secondary" href="/load">Load data</a></div>
+  {% endif %}
+  {% endcall %}
+  {% endif %}
+</section>
 </div>
+
 <div class="window new-category" id="add-category" popover role="dialog" aria-labelledby="add-category-title">
   <h2 id="add-category-title">Add category</h2>
   {% include "_category_form.html" %}
-</div>
-
-<div class="board">
-<details class="picker card">
-  <summary><span>Category: <b>{{ filters.category.name if filters.category else "All categories" }}</b></span>{{ chevron() }}</summary>
-  <ul>
-    <li><a href="{{ filters.with_category(None).address }}#transactions"{{ ' aria-current="true"' | safe if not filters.category and not filters.review }}>All categories</a></li>
-    {% for c in categories %}
-    <li><a href="{{ filters.with_category(c).address }}#transactions"{{ ' aria-current="true"' | safe if c == filters.category }}>{{ c.name }}</a></li>
-    {% endfor %}
-  </ul>
-  <p><a href="{{ filters.edit_categories }}">Edit categories</a></p>
-</details>
-
-<section id="transactions">
-  <h2>{% if filters.review %}To review{% else %}Transactions{% if filters.category %} in {{ filters.category.name }}{% endif %}{% endif %}</h2>
-  {% if filters.review and transactions %}
-  <p class="date">Choose a category for each one. Nothing changes until you do.
-  <a href="{{ filters.with_category(None).address }}#transactions">See all transactions</a></p>
-  {% endif %}
-  {% if transactions %}
-  <ul class="card">
-    {% for t in transactions %}
-    {{ transaction(t, categories, filters.values, reasons[t.id] if filters.review else []) }}
-    {% endfor %}
-  </ul>
-  {% elif summary.transactions and filters.review %}
-  <p>Nothing to review this month. <a href="{{ filters.with_category(None).address }}#transactions">See all transactions</a></p>
-  {% elif summary.transactions %}
-  <p>Nothing in {{ filters.category.name }} this month. <a href="{{ filters.with_category(None).address }}#transactions">See all categories</a></p>
-  {% else %}
-  <p>
-    No transactions this month.
-    {% if latest and latest != filters %}<a href="{{ latest.address }}">Go to the latest month with data</a>
-    {% else %}<a href="/load">Load data</a>{% endif %}
-  </p>
-  {% endif %}
-</section>
 </div>
 {% endblock %}

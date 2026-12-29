@@ -23,17 +23,21 @@ I only choose its category, and which expense a refund pays back.
 
 ## Pages
 - **Home**: the landing. It shows no financial data.
-- **Dashboard**: the month, three cards (income, expenses, balance), adding a category, how the figures are calculated,
+- **Dashboard**: the month, three cards (balance, income, expenses), adding a category, how the figures are calculated,
   a category dropdown and transactions. On wide screens the dropdown is on the left. Income is green, expenses red.
+  Transactions are under the day they belong to.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
 - **Analytics**: a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
 - **New payments**: the ones to classify, of any month. Reached from the dashboard.
 - **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
-- **Edit categories**: rename, change how each one counts, delete. Reached from the category dropdown.
+- **Edit categories**: add, rename, change how each one counts, delete. They are grouped by how they count. Reached from the category dropdown.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
+
+After a change, the next page says once what was done. Deleting a category and disconnecting a bank ask first.
+How it looks is in `DESIGN.md`.
 
 ## How money is counted
 Each category counts as an expense, as income or not at all. I can change that in the app.

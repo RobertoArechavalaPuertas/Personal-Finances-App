@@ -1,25 +1,43 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Connect a bank{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
+<a class="back-link" href="/bank">Back to Bank</a>
 <h1>Connect a bank</h1>
+<ol class="steps">
+  <li{% if not address %} aria-current="step"{% else %} class="past"{% endif %}><span>Choose</span></li>
+  <li{% if address %} aria-current="step"{% endif %}><span>Give permission</span></li>
+  <li><span>Bring payments</span></li>
+</ol>
 {% if address %}
-<p>You will give permission on the bank's side. This app can only read payments, and never sees your password.</p>
-<p><a href="{{ address }}">Continue to {{ bank }}</a></p>
-<form class="card" method="post" action="/bank/finish">
+<section class="card box">
+  <h2>Give permission to {{ bank }}</h2>
+  <p>You will give permission on the bank's side. This app can only read payments, and never sees your password.</p>
+  <p><a class="button" href="{{ address }}">Continue to {{ bank }}</a></p>
+</section>
+<form class="card box" method="post" action="/bank/finish">
+  <h2>Did the last page not open?</h2>
   <label for="address">If your browser can't open the last page, copy its full address and paste it here</label>
-  <input id="address" type="text" name="address" required autocomplete="off">
+  <input id="address" type="text" name="address" required autocomplete="off" aria-describedby="address-hint">
+  <p class="hint" id="address-hint">It has a code that opens your account: don't share it. To keep this page at hand, open the bank in another tab.</p>
   <button class="secondary">Finish</button>
 </form>
 {% else %}
 {% if file_payments %}{% include "_file_payments.html" %}{% endif %}
-<form class="card" method="post" action="/bank/connect">
+<form class="card box" method="post" action="/bank/connect">
+  <h2>Which bank do you use?</h2>
   {% if file_payments %}<input type="hidden" name="anyway" value="yes">{% endif %}
   <label for="bank">Bank</label>
-  <select id="bank" name="bank">
+  <select id="bank" name="bank" required>
     {% for name in banks %}<option>{{ name }}</option>{% endfor %}
   </select>
   {% if file_payments %}<button class="secondary">Connect anyway</button>{% else %}<button>Continue</button>{% endif %}
 </form>
+<ul class="promises">
+  <li>{{ icon("shield") }}It only asks to read payments: no transfers, no balances.</li>
+  <li>{{ icon("bank") }}You sign in on your bank's side, never here.</li>
+  <li>{{ icon("check") }}You can disconnect it whenever you want.</li>
+</ul>
 {% endif %}
 {% endblock %}

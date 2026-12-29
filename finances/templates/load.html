@@ -1,44 +1,64 @@
 {% extends "base.html" %}
+{% from "_parts.html" import alert %}
 {% block title %}Load data{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
 <h1>Load data</h1>
-{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+{% if not real_bank %}<p class="lead">Bring payments from a file. Loading the same data again never creates duplicates.</p>{% endif %}
+{% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
 {% if file_payments %}{% include "_file_payments.html" %}{% endif %}
 {% if result %}
-<p class="message" role="status">
-  {{ result.added }} new, {{ result.already_there }} already there{% if parsed.pending %}, {{ parsed.pending }} pending skipped{% endif %}{% if parsed.undated %}, {{ parsed.undated }} skipped because {{ "it has" if parsed.undated == 1 else "they have" }} no date{% endif %}.
-  <a href="/dashboard">See this month</a>
-</p>
+{% call alert("success", "status") %}
+<p>{{ result.added }} new, {{ result.already_there }} already there{% if parsed.pending %}, {{ parsed.pending }} pending skipped{% endif %}{% if parsed.undated %}, {{ parsed.undated }} skipped because {{ "it has" if parsed.undated == 1 else "they have" }} no date{% endif %}.
+  <a href="/dashboard">See this month</a></p>
+{% endcall %}
 {% endif %}
 {% if real_bank %}
+{% call alert("info") %}
 <p>This database is only for your real bank, so no files can be loaded. To try the app with other data, start it with
 another database: see "Start with an empty database" in the README.</p>
+{% endcall %}
 {% else %}
 {% if uses_a_bank %}
-<div class="message">
-  <p>This app already uses a bank, so CSV files and sample data can't be loaded. A file and the bank name the
-  same account differently: a payment that came both ways would count twice.</p>
-  {% if has_file_payments %}
-  <p>Enable Banking JSON files can't be loaded either, because there are payments from a CSV or the sample.</p>
-  {% else %}
-  <p>Enable Banking JSON files are fine, because they name the account as the bank does.</p>
-  {% endif %}
-</div>
+{% call alert("info") %}
+<p>This app already uses a bank, so CSV files and sample data can't be loaded. A file and the bank name the
+same account differently: a payment that came both ways would count twice.</p>
+{% if has_file_payments %}
+<p>Enable Banking JSON files can't be loaded either, because there are payments from a CSV or the sample.</p>
+{% else %}
+<p>Enable Banking JSON files are fine, because they name the account as the bank does.</p>
+{% endif %}
+{% endcall %}
 {% endif %}
 {% if not (uses_a_bank and has_file_payments) %}
-<form class="card" method="post" action="/load" enctype="multipart/form-data">
-  <label for="file">{{ "Enable Banking JSON file" if uses_a_bank else "CSV or Enable Banking JSON file" }}</label>
-  <input id="file" type="file" name="file" accept="{{ ".json" if uses_a_bank else ".csv,.json" }}" required>
+<form class="card box" method="post" action="/load" enctype="multipart/form-data">
+  <h2><label for="file">{{ "Enable Banking JSON file" if uses_a_bank else "CSV or Enable Banking JSON file" }}</label></h2>
+  {# The browser itself lets a file be dropped anywhere on the field. #}
+  <input id="file" type="file" name="file" accept="{{ ".json" if uses_a_bank else ".csv,.json" }}" required aria-describedby="file-hint">
+  <p class="hint" id="file-hint">Choose the file, or drop it on the box. Up to 5 MB, in euros.</p>
   <button>Load file</button>
+  {% if not uses_a_bank %}
+  <details class="help">
+    <summary>What the CSV must look like</summary>
+    <p>The first line has these column names, separated by commas:</p>
+    <dl class="facts">
+      <div><dt>date</dt><dd>2026-01-31</dd></div>
+      <div><dt>description</dt><dd>Who it was with</dd></div>
+      <div><dt>amount</dt><dd>-12.30 for money out, 1500.00 for money in</dd></div>
+      <div><dt>currency</dt><dd>EUR</dd></div>
+      <div><dt>account</dt><dd>A name for the account</dd></div>
+      <div><dt>reference</dt><dd>The bank's reference, or empty</dd></div>
+    </dl>
+  </details>
+  {% endif %}
 </form>
 {% endif %}
 {% if not uses_a_bank %}
-<form class="card" method="post" action="/load-sample">
+<form class="card box" method="post" action="/load-sample">
+  <h2>Just looking?</h2>
   <p>Fake data to try the app: last month and this month.</p>
   <button class="secondary">Load sample data</button>
 </form>
 {% endif %}
-<p class="date">Loading the same data again never creates duplicates.</p>
 {% endif %}
 {% endblock %}

@@ -1,12 +1,17 @@
 {% extends "base.html" %}
 {% from "_month.html" import month_picker %}
+{% from "_parts.html" import empty %}
 {% block title %}Analytics{% endblock %}
-{% macro line(name, cents, percent, color) %}
+{% macro dot(color) %}<svg class="dot {{ color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">{% if color %}<circle cx="6" cy="6" r="6"/>{% endif %}</svg>{% endmacro %}
+{# The same proportion as the slice, easier to compare as a length. #}
+{% macro meter(cents, drawn, color) %}<svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4"/><rect class="{{ color }}" width="{{ "%.2f" | format(100 * cents / drawn) }}" height="4"/></svg>{% endmacro %}
+{% macro line(name, cents, percent, color, drawn=0) %}
 <li><a class="row" href="{{ links[name] }}">
-  <svg class="dot {{ color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">{% if color %}<circle cx="6" cy="6" r="6"/>{% endif %}</svg>
+  {{ dot(color) }}
   <span class="what">{{ name }}</span>
   <span class="amount">{{ cents | money }}</span>
   <span class="percent">{{ percent }}</span>
+  {% if percent %}{{ meter(cents, drawn, color) }}{% endif %}
 </a></li>
 {% endmacro %}
 {% block main %}
@@ -14,10 +19,12 @@
 <div class="charts">
 {% for heading, total, pie in charts %}
 <section>
-  <h2>{{ heading }}</h2>
-  <p class="total">{{ total | money }}</p>
+  <div class="card chart">
+  <div class="chart-head">
+    <h2>{{ heading }}</h2>
+    <p class="total">{{ total | money }}</p>
+  </div>
   {% if pie.slices or pie.not_drawn %}
-  <div class="card">
     {% if pie.slices %}
     <svg class="pie" viewBox="-101 -101 202 202" role="img" aria-label="{{ heading }}. {{ pie.description }}">
       {% for s in pie.slices %}
@@ -28,39 +35,44 @@
       {% endfor %}
     </svg>
     {% else %}
-    <p class="date">There is nothing to draw: no category is above zero.</p>
+    <p class="hint">There is nothing to draw: no category is above zero.</p>
     {% endif %}
-    <ul class="legend">
+    <div class="legend">
+    <ul>
       {% for s in pie.slices %}
       {% if s.members %}
       <li>
         <div class="row">
-          <svg class="dot {{ s.color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="6"/></svg>
+          {{ dot(s.color) }}
           <span class="what">{{ s.name }}</span>
           <span class="amount">{{ s.cents | money }}</span>
           <span class="percent">{{ s.percent }}</span>
+          {{ meter(s.cents, pie.drawn, s.color) }}
         </div>
         <ul class="members">
-          {% for name, cents, percent in s.members %}{{ line(name, cents, percent, s.color) }}{% endfor %}
+          {% for name, cents, percent in s.members %}{{ line(name, cents, percent, s.color, pie.drawn) }}{% endfor %}
         </ul>
       </li>
       {% else %}
-      {{ line(s.name, s.cents, s.percent, s.color) }}
+      {{ line(s.name, s.cents, s.percent, s.color, pie.drawn) }}
       {% endif %}
       {% endfor %}
       {% for name, cents in pie.not_drawn %}{{ line(name, cents, "", "") }}{% endfor %}
     </ul>
     {% if pie.has_negative and pie.slices %}
-    <p class="date">A negative category can't be a slice, so it is only in the list and the percentages are of the {{ pie.drawn | money }} drawn.</p>
+    <p class="hint">A negative category can't be a slice, so it is only in the list and the percentages are of the {{ pie.drawn | money }} drawn.</p>
     {% endif %}
-  </div>
+    </div>
   {% else %}
-  <p>{{ "No expenses" if loop.first else "No income" }} this month.</p>
+  {% call empty("pie", ("No expenses" if loop.first else "No income") ~ " this month.") %}{% endcall %}
   {% endif %}
+  </div>
 </section>
 {% endfor %}
 </div>
 {% if latest and latest != filters and not summary.transactions %}
-<p><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
+<p class="centered"><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
+{% elif summary.transactions %}
+<p class="hint centered">Choose a category to see its payments. Transfers and anything not counted are left out.</p>
 {% endif %}
 {% endblock %}

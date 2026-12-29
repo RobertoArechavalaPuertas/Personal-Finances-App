@@ -1,10 +1,26 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Smarter money, brighter future{% endblock %}
 {% block main_class %} class="home"{% endblock %}
 {% block main %}
-<div class="pitch">
-  <h1><span class="light">Smarter money</span> <span>Brighter future</span></h1>
-  <a class="button" href="/dashboard">Track +</a>
+<div class="hero">
+  <div class="pitch">
+    <p class="eyebrow">Your money, month by month</p>
+    <h1><span class="light">Smarter money</span> <span>Brighter future</span></h1>
+    <p class="lead">See what comes in, what goes out and what is left. Your payments are sorted into categories, and you have the last word.</p>
+    <div class="buttons">
+      <a class="button large" href="/dashboard">Open my dashboard</a>
+      <a class="button large secondary" href="/bank">Connect a bank</a>
+    </div>
+  </div>
+  <div class="art"><img src="/static/piggy-bank.webp" width="1536" height="1024" alt=""></div>
 </div>
-<div class="art"><img src="/static/piggy-bank.webp" width="1536" height="1024" alt=""></div>
+<ul class="benefits">
+  <li><span class="tile">{{ icon("tag") }}</span><h2>Sorted for you</h2>
+    <p>Each payment gets a category. Correct one once and every payment to that merchant follows.</p></li>
+  <li><span class="tile">{{ icon("people") }}</span><h2>Only your share</h2>
+    <p>Paid for the table? Link what your friends sent back, and only your part counts.</p></li>
+  <li><span class="tile">{{ icon("shield") }}</span><h2>It can only look</h2>
+    <p>The app reads payments and can't move money. They are saved on your own computer.</p></li>
+</ul>
 {% endblock %}
