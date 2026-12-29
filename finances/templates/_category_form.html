@@ -4,8 +4,9 @@
   {% if stay %}<input type="hidden" name="back" value="categories">{% endif %}
   <fieldset>
     <legend>Type</legend>
-    <label><input type="radio" name="kind" value="expense" required{{ " checked" if kind != "income" }}> Expense</label>
+    <label><input type="radio" name="kind" value="expense" required{{ " checked" if kind not in ("income", "savings") }}> Expense</label>
     <label><input type="radio" name="kind" value="income"{{ " checked" if kind == "income" }}> Income</label>
+    <label><input type="radio" name="kind" value="savings"{{ " checked" if kind == "savings" }}> Savings</label>
   </fieldset>
   <label for="new-name">Name</label>
   <input id="new-name" type="text" name="name" value="{{ name }}" maxlength="40" required autocomplete="off" autofocus

@@ -36,10 +36,11 @@ def assert_it_adds_up(month):
     """What the bank shows must lead to the cards, by every road."""
     set_off = sum(cents for _, cents in month.set_off_by_category)
     assert month.money_in - month.money_out == (
-        month.balance + month.not_counted_in - month.not_counted_out
+        month.income - month.expenses - month.savings + month.not_counted_in - month.not_counted_out
     )
-    assert month.income == month.money_in - month.not_counted_in - set_off
-    assert month.expenses == month.money_out - month.not_counted_out - set_off
+    assert month.income == month.money_in - month.not_counted_in - month.savings_in - set_off
+    assert month.expenses == month.money_out - month.not_counted_out - month.savings_out - set_off
+    assert month.balance == month.income - month.expenses - month.savings
     assert all(type(cents) is int for cents in (*cards(month), month.money_in, month.money_out, set_off))
 
 
@@ -201,6 +202,8 @@ SELECT
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'CRDT' AND kind = 'ignored'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'ignored'), 0),
+    coalesce(sum(cents) FILTER (WHERE direction = 'CRDT' AND kind = 'savings'), 0),
+    coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'savings'), 0),
     coalesce(sum(cents) FILTER (WHERE (kind, direction) IN (VALUES ('expense', 'CRDT'), ('income', 'DBIT'))
                                    OR (kind = 'uncategorized' AND pays_back IS NOT NULL)), 0)
 FROM categorized
@@ -223,7 +226,7 @@ def test_many_random_payments_add_up_and_match_plain_sql(conn, seed):
         categories.assign(conn, row_id, chance.choice(every_id), whole_merchant=False)
     for description in ("TIENDA RARA", "MERCADONA"):
         move(conn, description, chance.choice(list(ids(conn))), whole_merchant=True)
-    categories.update(conn, ids(conn)["Bills"], "Bills", chance.choice(("expense", "income", "ignored")))
+    categories.update(conn, ids(conn)["Bills"], "Bills", chance.choice(("expense", "income", "savings", "ignored")))
 
     # And some of the money in pays back an expense, of any month.
     money_in, money_out = (
@@ -246,6 +249,6 @@ def test_many_random_payments_add_up_and_match_plain_sql(conn, seed):
         assert len(month.transactions) > 300
         assert tuple(conn.execute(BY_SQL, {"month": f"2026-{number:02}"}).fetchone()) == (
             month.income, month.expenses, month.money_in, month.money_out,
-            month.not_counted_in, month.not_counted_out,
+            month.not_counted_in, month.not_counted_out, month.savings_in, month.savings_out,
             sum(cents for _, cents in month.set_off_by_category),
         )

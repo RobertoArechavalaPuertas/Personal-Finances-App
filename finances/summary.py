@@ -1,4 +1,4 @@
-"""One month's income, expenses and totals by category. All amounts are cents.
+"""One month's income, expenses, savings and totals by category. All amounts are cents.
 
 Everything comes from the bank's payments. This module adds them up and changes nothing.
 """
@@ -51,6 +51,8 @@ class MonthSummary:
     money_out: int
     not_counted_in: int
     not_counted_out: int
+    savings_in: int  # taken back from the savings
+    savings_out: int  # set aside
     # Money in of an expense category (a refund), or out of an income one. It lowers its own
     # category, so it is taken off both money in and money out.
     set_off_by_category: list[tuple[str, int]]
@@ -64,8 +66,12 @@ class MonthSummary:
         return sum(cents for _, cents in self.expenses_by_category)
 
     @property
+    def savings(self) -> int:
+        return self.savings_out - self.savings_in
+
+    @property
     def balance(self) -> int:
-        return self.income - self.expenses
+        return self.income - self.expenses - self.savings
 
 
 def read_transactions(conn: sqlite3.Connection, where: str, values: tuple = ()) -> list[MonthTransaction]:
@@ -116,6 +122,7 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     income, expenses, set_off = Counter(), Counter(), Counter()
     moved = Counter()  # by direction
     not_counted = Counter()
+    savings = Counter()
     for t in transactions:
         category, cents = t.category, abs(t.signed_cents)
         direction = "in" if t.signed_cents > 0 else "out"
@@ -124,6 +131,9 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
         moved[direction] += cents
         if category.kind == "ignored":
             not_counted[direction] += cents
+            continue
+        if category.kind == "savings":
+            savings[direction] += cents
             continue
         if category.kind == "income" or (
             category.kind == UNCATEGORIZED and direction == "in" and not lowers_uncategorized
@@ -135,5 +145,6 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
             set_off[category.name] += cents
     return MonthSummary(
         income.most_common(), expenses.most_common(), transactions,
-        moved["in"], moved["out"], not_counted["in"], not_counted["out"], set_off.most_common(),
+        moved["in"], moved["out"], not_counted["in"], not_counted["out"],
+        savings["in"], savings["out"], set_off.most_common(),
     )

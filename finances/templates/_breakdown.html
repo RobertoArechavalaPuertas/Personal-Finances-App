@@ -1,4 +1,4 @@
-{# From what the bank shows to the three cards. Each column is read from top to bottom. #}
+{# From what the bank shows to the cards. Each column is read from top to bottom. #}
 <details class="breakdown card">
   <summary><span>How this is calculated</span>{{ chevron() }}</summary>
   <table>
@@ -6,6 +6,9 @@
     <tbody>
       <tr><th scope="row">All payments</th><td>{{ summary.money_in | money }}</td><td>{{ summary.money_out | money }}</td></tr>
       <tr><th scope="row">Not counted, such as transfers</th><td>{{ -summary.not_counted_in | money }}</td><td>{{ -summary.not_counted_out | money }}</td></tr>
+      {% if summary.savings_in or summary.savings_out %}
+      <tr><th scope="row">Savings</th><td>{{ -summary.savings_in | money }}</td><td>{{ -summary.savings_out | money }}</td></tr>
+      {% endif %}
       {% for name, cents in summary.set_off_by_category %}
       <tr><th scope="row">Offset within {{ name }}</th><td>{{ -cents | money }}</td><td>{{ -cents | money }}</td></tr>
       {% endfor %}
@@ -13,7 +16,7 @@
     <tbody class="result">
       <tr><td></td><th scope="col">Income</th><th scope="col">Expenses</th></tr>
       <tr><th scope="row">Result</th><td>{{ summary.income | money }}</td><td>{{ summary.expenses | money }}</td></tr>
-      <tr><th scope="row">Balance: Income − Expenses</th><td colspan="2">{{ summary.balance | money }}</td></tr>
+      <tr><th scope="row">Balance: Income − Expenses{{ " − Savings" if summary.savings_in or summary.savings_out }}</th><td colspan="2">{{ summary.balance | money }}</td></tr>
     </tbody>
   </table>
   {% if summary.set_off_by_category %}

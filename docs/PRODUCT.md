@@ -15,7 +15,7 @@ I only choose its category, and which expense a refund pays back.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
   merchant, a built-in rule, "Uncategorized".
 - Moves one payment, or every past and future payment to that merchant.
-- Shows a month's income, expenses and balance in the dashboard, and its totals by category as pie charts in Analytics.
+- Shows a month's income, expenses, savings and balance in the dashboard, and its totals by category as pie charts in Analytics.
 - Lists the month's transactions, newest first, for all categories or only one.
 - Links money I receive to the expense it pays back, so a shared expense counts only for my part.
 - Shows how the month's figures are reached, and warns about payments whose category deserves a look.
@@ -23,8 +23,8 @@ I only choose its category, and which expense a refund pays back.
 
 ## Pages
 - **Home**: the landing. It shows no financial data.
-- **Dashboard**: the month, three cards (balance, income, expenses), adding a category, how the figures are calculated,
-  a category dropdown and transactions. On wide screens the dropdown is on the left. Income is green, expenses red.
+- **Dashboard**: the month, four cards (balance, income, expenses, savings), adding a category, how the figures are calculated,
+  a category dropdown and transactions. On wide screens the dropdown is on the left. Income is green, expenses red, savings blue.
   Transactions are under the day they belong to.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
@@ -40,26 +40,30 @@ After a change, the next page says once what was done. Deleting a category and d
 How it looks is in `DESIGN.md`.
 
 ## How money is counted
-Each category counts as an expense, as income or not at all. I can change that in the app.
+Each category counts as an expense, as income, as savings or not at all. I can change that in the app.
 - **Built-in rules** read the name of the other party first, and then what the payment says. If the other party has a
   name, what the payment says is not enough to put it in a category that is not counted: it still counts, and is listed
   to review.
 - **Transfers** between my own accounts are listed but are neither income nor expenses. Built-in rules
   only recognize "TRASPASO" and "OWN TRANSFER", when the bank gives no name for the other party or the words are in that
   name. Others need to be moved once.
+- **Savings** is money I set aside in an account that is not in the app. It is not an expense, but it lowers the balance.
+  Money that comes back from there lowers the savings. I decide how much to save: the app only adds up the payments in
+  savings categories. No built-in rule leads to them.
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
 - **Pending** payments are skipped until the bank books them.
 - **A payment without a booking date** uses its value date, or its transaction date. Without any date it is skipped,
   and the app says so.
-- **Balance** is income minus expenses: the result of the month, not the money in the account.
+- **Balance** is income minus expenses minus savings: the result of the month, not the money in the account.
 
 "How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
-- what is **not counted**; and
+- what is **not counted**;
+- what went to **savings**, or came back; and
 - what is **offset within a category**: money in of an expense category, such as a refund, or money out of an income
   one. It is taken off both sides, because it lowers its own category instead of adding to the other card.
 
-So this always holds: money in − money out = balance + not counted in − not counted out.
+So this always holds: money in − money out = income − expenses − savings + not counted in − not counted out.
 
 ## Charts
 Analytics uses the same totals as the dashboard's cards, so refunds and linked money are already taken off, and what is not

@@ -102,9 +102,21 @@ SHARED_EXPENSES = [
     "CREATE INDEX transactions_by_expense ON transactions (pays_back) WHERE pays_back IS NOT NULL",
 ]
 
+SAVINGS = [
+    # SQLite can't change the list of kinds a column allows, so a new column takes its place.
+    """ALTER TABLE categories ADD COLUMN new_kind TEXT NOT NULL DEFAULT 'expense'
+        CHECK (new_kind IN ('expense', 'income', 'savings', 'ignored', 'uncategorized'))""",
+    "UPDATE categories SET new_kind = kind",
+    "ALTER TABLE categories DROP COLUMN kind",
+    "ALTER TABLE categories RENAME COLUMN new_kind TO kind",
+    # If the user already has one with this name, it stays as it is.
+    """INSERT INTO categories (name, kind) SELECT 'Savings', 'savings'
+        WHERE NOT EXISTS (SELECT 1 FROM categories WHERE lower(name) = 'savings')""",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
 MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
-              AUTOMATIC_UPDATES, SHARED_EXPENSES]
+              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS]
 
 
 class NotMigratedError(Exception):

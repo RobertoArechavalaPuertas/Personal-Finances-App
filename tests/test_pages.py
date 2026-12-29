@@ -118,10 +118,10 @@ def test_dashboard_has_everything_in_order(client):
     assert shown(page) == NEWEST
 
 
-def test_three_cards_in_order(client):
+def test_cards_in_order(client):
     cards = re.search(r'<dl class="totals".*?</dl>', dashboard(client), re.S)[0]
     assert re.findall(r"<div[^>]*><dt>(.*?)</dt><dd>(.*?)</dd></div>", cards) == [
-        ("Balance", "€1,246.00"), ("Income", "€1,500.00"), ("Expenses", "€254.00"),
+        ("Balance", "€1,246.00"), ("Income", "€1,500.00"), ("Expenses", "€254.00"), ("Savings", "€0.00"),
     ]
 
 
@@ -251,7 +251,7 @@ def test_add_category_opens_a_window_without_javascript(client):
     form = window(page)
     assert re.search(r'<div [^>]*id="add-category" popover ', form)
     assert re.search(r'<button [^>]*popovertargetaction="hide">Cancel</button>', form)
-    assert re.findall(r'name="kind" value="(\w+)"', form) == ["expense", "income"]
+    assert re.findall(r'name="kind" value="(\w+)"', form) == ["expense", "income", "savings"]
     assert '<input id="new-name" type="text" name="name"' in form
     assert "<script" not in page
 

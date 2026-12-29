@@ -73,6 +73,6 @@
 {% if latest and latest != filters and not summary.transactions %}
 <p class="centered"><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
 {% elif summary.transactions %}
-<p class="hint centered">Choose a category to see its payments. Transfers and anything not counted are left out.</p>
+<p class="hint centered">Choose a category to see its payments. Savings, transfers and anything not counted are left out.</p>
 {% endif %}
 {% endblock %}

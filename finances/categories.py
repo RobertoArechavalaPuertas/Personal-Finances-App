@@ -10,8 +10,10 @@ import sqlite3
 import unicodedata
 from typing import NamedTuple
 
-# How a category's money counts. "ignored" is for moves between your own accounts.
-KINDS = {"expense": "Expense", "income": "Income", "ignored": "Not counted"}
+# How a category's money counts. "ignored" is for moves between accounts that are both here;
+# "savings" is for money set aside in one that isn't: it lowers the balance, but was not spent.
+KINDS = {"expense": "Expense", "income": "Income", "savings": "Savings", "ignored": "Not counted"}
+NOT_SPENT = ("savings", "ignored")
 UNCATEGORIZED = "uncategorized"  # the kind of the one built-in category
 MAX_NAME_LENGTH = 40
 
@@ -108,13 +110,13 @@ class Categorizer:
         return self._categories[category_id] if category_id else self._uncategorized
 
     def may_be_transfer(self, description: str, payment_text: str) -> bool:
-        """Whether only what the payment says, not who it was with, would leave it out of the totals.
+        """Whether only what the payment says, not who it was with, would take it out of the expenses.
 
         Anyone can write "TRASPASO" when paying a third party, so that alone must not hide it.
         Without a name, the description is the text itself, and its rule applies as usual.
         """
         target = None if self._rule_target(description) else self._rule_target(payment_text)
-        return target is not None and self._categories[target].kind == "ignored"
+        return target is not None and self._categories[target].kind in NOT_SPENT
 
     def _rule_target(self, text: str) -> int | None:
         rule = _matching_rule(normalize(text))

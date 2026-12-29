@@ -13,7 +13,7 @@
 {% endmacro %}
 {# The first letter of who it was with. Its color says how the payment counts. #}
 {% macro avatar(t) %}
-<span class="avatar {{ "todo" if t.category.kind == "uncategorized" else "out-of-totals" if t.category.kind == "ignored" else "money-in" if t.category.kind == "income" }}" aria-hidden="true">{{ (t.description or "?")[0] | upper }}</span>
+<span class="avatar {{ "todo" if t.category.kind == "uncategorized" else "out-of-totals" if t.category.kind == "ignored" else "savings" if t.category.kind == "savings" else "money-in" if t.category.kind == "income" }}" aria-hidden="true">{{ (t.description or "?")[0] | upper }}</span>
 {% endmacro %}
 {# Payments under the day they belong to, newest first. `reasons` is by payment id. #}
 {% macro transactions_by_day(transactions, categories, fields, reasons={}, with_year=false) %}
@@ -43,7 +43,7 @@
         {% if t.pays_back %}<span class="note">Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | short_date }}</span>{% endif %}
         {% if reasons %}<span class="reason">{{ reasons | join(". ") }}</span>{% endif %}
       </span>
-      <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
+      <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' saved' if t.category.kind == 'savings' else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
       {{ chevron() }}
     </summary>
     <div class="panel">

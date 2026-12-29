@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from finances.categories import UNCATEGORIZED, normalize
+from finances.categories import NOT_SPENT, UNCATEGORIZED, normalize
 from finances.summary import MonthTransaction
 
 REFUND_WORDS = ("DEVOLUCION", "REFUND", "REEMBOLSO")
@@ -31,7 +31,7 @@ def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
         reasons.append(f"Money in, but {name} is for expenses")
     if kind == "income" and t.signed_cents < 0:
         reasons.append(f"Money out, but {name} is for income")
-    if kind != "ignored" and maybe_transfer:
+    if kind not in NOT_SPENT and maybe_transfer:
         reasons.append("Maybe a transfer between your accounts")
     return reasons
 

@@ -31,6 +31,7 @@
   /* The cards. Dark enough for --on-feature-muted, not only for white. */
   --income: #195f3d;
   --expenses: #a3261c;
+  --savings: #1f5480;
   /* Chart slices. Their order in finances/charts.py matters: neighbours must be told apart by everyone. */
   --slice-1: light-dark(#257de0, #338ced);
   --slice-2: light-dark(#f47230, #e76624);
@@ -41,6 +42,7 @@
   --slice-7: light-dark(#6a4ce2, #9887ef);
   --slice-8: light-dark(#ec4647, #eb6263);
   --slice-other: light-dark(#7f8c98, #6b7681);
+  --saved: light-dark(#1f5f92, #8ab8d9);
   --good: light-dark(#1d6b45, #7fd0a5);
   --good-soft: light-dark(#e5f3eb, #15322a);
   --bad: light-dark(#a3261c, #ff9d92);
@@ -82,6 +84,7 @@ time { white-space: nowrap; }
 .amount, .total, .totals dd, .percent, .breakdown td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in { color: var(--good); }
 .out { color: var(--bad); }
+.saved { color: var(--saved); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .icon, .chevron, .logo { flex: none; }
 .chevron { color: var(--muted); }
@@ -165,6 +168,7 @@ input[type=radio] { width: 1.25rem; height: 1.25rem; margin: 0; }
 fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; width: 100%; margin: 0 0 .5rem; padding: 0; border: 0; }
 legend { margin-bottom: .5rem; padding: 0; }
 fieldset label { display: flex; align-items: center; gap: .625rem; min-height: 3rem; padding: 0 .875rem; border: 1px solid var(--field-line); border-radius: var(--round-small); font-size: 1rem; font-weight: 500; cursor: pointer; }
+fieldset label:nth-of-type(3) { grid-column: 1 / -1; }
 fieldset label:hover { background: var(--hover); }
 fieldset label:has(:checked) { border-color: var(--accent); background: var(--tint); font-weight: 650; }
 
@@ -274,16 +278,22 @@ summary:focus-visible, a.row:focus-visible { outline-offset: -3px; border-radius
 .totals div { min-width: 0; padding: 1rem; border-radius: var(--round); background: var(--feature); color: var(--on-feature); box-shadow: var(--shadow); }
 .totals .income { background: var(--income); }
 .totals .expenses { background: var(--expenses); }
+.totals .savings { background: var(--savings); }
 .totals .balance { grid-column: 1 / -1; padding: 1.25rem 1rem; }
 .totals dt { color: var(--on-feature-muted); font-size: .875rem; font-weight: 550; }
 .totals dd { margin-top: .125rem; font-size: clamp(1.0625rem, 5.2vw, 1.75rem); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
 .totals .balance dd { font-size: clamp(2rem, 10.5vw, 3rem); letter-spacing: -.035em; }
+/* Under the other two on a phone, in one line. */
+@media (max-width: 47.99rem) {
+  .totals .savings { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; padding-block: .75rem; }
+  .totals .savings dd { margin: 0; }
+}
 @media (min-width: 48rem) {
-  .totals { grid-template-columns: 1.5fr 1fr 1fr; gap: 1.5rem; }
-  .totals div { display: flex; flex-direction: column; justify-content: flex-end; padding: 1.5rem; }
-  .totals .balance { grid-column: auto; padding: 1.75rem 1.5rem 1.5rem; }
-  .totals dd { font-size: clamp(1.25rem, 2.6vw, 1.75rem); }
-  .totals .balance dd { font-size: clamp(2rem, 4.2vw, 3rem); }
+  .totals { grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 1rem; }
+  .totals div { display: flex; flex-direction: column; justify-content: flex-end; padding: 1.25rem; }
+  .totals .balance { grid-column: auto; padding: 1.5rem 1.25rem 1.25rem; }
+  .totals dd { font-size: clamp(1.0625rem, 2.2vw, 1.625rem); }
+  .totals .balance dd { font-size: clamp(1.75rem, 3.6vw, 2.75rem); }
 }
 
 .notices { display: grid; gap: .75rem; }
@@ -331,6 +341,7 @@ summary:focus-visible, a.row:focus-visible { outline-offset: -3px; border-radius
 .transaction { scroll-margin-top: max(0px, 50vh - 7.5rem); scroll-margin-top: max(0px, 50svh - 7.5rem); }
 .avatar { display: grid; flex: none; align-self: flex-start; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--tint); color: var(--title); font-weight: 650; }
 .avatar.money-in { background: var(--good-soft); color: var(--good); }
+.avatar.savings { background: var(--tint); color: var(--saved); }
 .avatar.todo { background: var(--warn-soft); color: var(--warn); }
 .avatar.out-of-totals { background: none; box-shadow: inset 0 0 0 1px var(--field-line); color: var(--muted); }
 .reason { display: block; margin-top: .125rem; color: var(--warn); font-size: .875rem; font-weight: 600; }

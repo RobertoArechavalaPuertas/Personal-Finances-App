@@ -51,7 +51,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 
 ## Easy to get wrong
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
-- Always: money in − money out = balance + not counted in − not counted out. `tests/test_totals.py` checks it.
+- Always: balance = income − expenses − savings, and money in − money out = balance + not counted in − not counted out.
+  A `savings` category lowers the balance and is not an expense. `tests/test_totals.py` checks it.
 - A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
 - `description` is the other party, and names the merchant. `payment_text` is what the payment says. Rules read both.
 - `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.
