@@ -2,7 +2,7 @@
 {% set path = request.url.path %}
 {% set sections = [
   ("/", "Home", path == "/"),
-  ("/dashboard", "Dashboard", path.startswith(("/dashboard", "/categories", "/new"))),
+  ("/dashboard", "Dashboard", path.startswith(("/dashboard", "/categories", "/new", "/pays-back"))),
   ("/bank", "Bank", path.startswith("/bank")),
   ("/load", "Load data", path.startswith("/load")),
 ] %}

@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from finances import categories
+from finances import categories, shared
 from finances.importers import Transaction, parse_bank_payments, parse_csv
 from finances.sample import sample_csv
 from finances.summary import month_summary
@@ -179,26 +179,30 @@ TEXTS = {
 # The same rules as the app, written again without using any of its code.
 BY_SQL = """
 WITH categorized AS (
-    SELECT t.cents, t.direction, coalesce(c.kind, 'uncategorized') AS kind
+    SELECT t.cents, t.direction, coalesce(c.kind, 'uncategorized') AS kind, t.pays_back
     FROM transactions AS t
-    LEFT JOIN merchant_categories AS m ON m.merchant = t.description
-    LEFT JOIN texts ON texts.description = t.description
+    -- What pays back an expense takes everything from that expense.
+    JOIN transactions AS own ON own.id = coalesce(t.pays_back, t.id)
+    LEFT JOIN merchant_categories AS m ON m.merchant = own.description
+    LEFT JOIN texts ON texts.description = own.description
     LEFT JOIN categories AS by_rule ON by_rule.name = texts.category
-    LEFT JOIN categories AS c ON c.id = coalesce(t.category_id, m.category_id, by_rule.id)
+    LEFT JOIN categories AS c ON c.id = coalesce(own.category_id, m.category_id, by_rule.id)
     WHERE t.booking_date >= :month || '-01' AND t.booking_date < date(:month || '-01', '+1 month')
 )
 SELECT
     coalesce(sum(CASE WHEN kind = 'income' AND direction = 'CRDT' THEN cents
                       WHEN kind = 'income' THEN -cents
-                      WHEN kind = 'uncategorized' AND direction = 'CRDT' THEN cents END), 0),
+                      WHEN kind = 'uncategorized' AND direction = 'CRDT' AND pays_back IS NULL THEN cents END), 0),
     coalesce(sum(CASE WHEN kind = 'expense' AND direction = 'DBIT' THEN cents
                       WHEN kind = 'expense' THEN -cents
-                      WHEN kind = 'uncategorized' AND direction = 'DBIT' THEN cents END), 0),
+                      WHEN kind = 'uncategorized' AND direction = 'DBIT' THEN cents
+                      WHEN kind = 'uncategorized' AND pays_back IS NOT NULL THEN -cents END), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'CRDT'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'CRDT' AND kind = 'ignored'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'ignored'), 0),
-    coalesce(sum(cents) FILTER (WHERE (kind, direction) IN (VALUES ('expense', 'CRDT'), ('income', 'DBIT'))), 0)
+    coalesce(sum(cents) FILTER (WHERE (kind, direction) IN (VALUES ('expense', 'CRDT'), ('income', 'DBIT'))
+                                   OR (kind = 'uncategorized' AND pays_back IS NOT NULL)), 0)
 FROM categorized
 """
 
@@ -220,6 +224,20 @@ def test_many_random_payments_add_up_and_match_plain_sql(conn, seed):
     for description in ("TIENDA RARA", "MERCADONA"):
         move(conn, description, chance.choice(list(ids(conn))), whole_merchant=True)
     categories.update(conn, ids(conn)["Bills"], "Bills", chance.choice(("expense", "income", "ignored")))
+
+    # And some of the money in pays back an expense, of any month.
+    money_in, money_out = (
+        [row["id"] for row in conn.execute("SELECT id FROM transactions WHERE direction = ?", (way,))]
+        for way in (IN, OUT)
+    )
+    linked = 0
+    for refund in chance.sample(money_in, 300):
+        try:
+            shared.link(conn, refund, chance.choice(money_out))
+            linked += 1
+        except shared.SharedError:  # more than the expense
+            pass
+    assert linked > 100
 
     conn.execute("CREATE TEMP TABLE texts (description TEXT, category TEXT)")
     conn.executemany("INSERT INTO texts VALUES (?, ?)", TEXTS.items())

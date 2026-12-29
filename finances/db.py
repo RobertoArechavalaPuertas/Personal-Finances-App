@@ -4,6 +4,8 @@ import os
 import sqlite3
 from pathlib import Path
 
+from finances import backup
+
 FIRST_VERSION = [
     """CREATE TABLE IF NOT EXISTS transactions (
         id INTEGER PRIMARY KEY,
@@ -94,9 +96,19 @@ AUTOMATIC_UPDATES = [
     "INSERT INTO environments_used SELECT 'SANDBOX' WHERE EXISTS (SELECT 1 FROM bank_connections)",
 ]
 
+SHARED_EXPENSES = [
+    # Only on money that came in, and only when the user said so: the expense it pays back.
+    "ALTER TABLE transactions ADD COLUMN pays_back INTEGER REFERENCES transactions",
+    "CREATE INDEX transactions_by_expense ON transactions (pays_back) WHERE pays_back IS NOT NULL",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
 MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
-              AUTOMATIC_UPDATES]
+              AUTOMATIC_UPDATES, SHARED_EXPENSES]
+
+
+class NotMigratedError(Exception):
+    """The database is as it was; the message is shown to the user."""
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -107,8 +119,12 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    if _version(conn) < len(MIGRATIONS):
-        _migrate(conn)
+    try:
+        if _version(conn) < len(MIGRATIONS):
+            _migrate(conn, path)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -119,10 +135,20 @@ def _only_for_the_owner(path: Path) -> None:
         path.chmod(0o600)
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
+def _migrate(conn: sqlite3.Connection, path: Path) -> None:
+    """Bring the tables up to date, all or nothing, after copying what an existing database has."""
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        for migration in MIGRATIONS[_version(conn):]:  # read again: another request may have won
+        missing = MIGRATIONS[_version(conn):]  # read again: another request may have won
+        if missing and conn.execute("SELECT EXISTS (SELECT 1 FROM sqlite_master)").fetchone()[0]:
+            try:
+                backup.before_update(path)
+            except (OSError, sqlite3.Error) as error:
+                raise NotMigratedError(
+                    "This version has to update your database, and could not make a copy of it first."
+                    f" Your database was not changed. The problem was: {error}"
+                ) from error
+        for migration in missing:
             for statement in migration:
                 conn.execute(statement)
         conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")

@@ -243,7 +243,7 @@ def test_classify_new_payments(client, api):
     response = client.post(
         "/assign", data=sent | {"category_id": leisure, "applies_to": "payment"}, follow_redirects=False
     )
-    assert response.headers["location"] == "/new"
+    assert response.headers["location"] == "/new#t2"  # the next one
     page = client.get("/new").text
     up_to = re.search(r'name="up_to" value="(\d+)"', page)[1]
     assert "Nothing new to classify." in client.post("/new/confirm", data={"up_to": up_to}).text

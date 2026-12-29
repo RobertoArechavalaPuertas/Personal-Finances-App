@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from finances.categories import UNCATEGORIZED, Categorizer
 from finances.importers import Transaction
-from finances.summary import MonthTransaction, as_shown
+from finances.summary import MonthTransaction, read_transactions
 
 # An older payment that appears now is history the bank did not give before.
 DAYS_BACK = timedelta(days=14)
@@ -33,11 +33,7 @@ def count(conn: sqlite3.Connection) -> int:
 
 def new_payments(conn: sqlite3.Connection) -> list[MonthTransaction]:
     """Of any month, newest first."""
-    categorizer = Categorizer(conn)
-    rows = conn.execute(
-        "SELECT * FROM transactions WHERE is_new = 1 ORDER BY booking_date DESC, id DESC"
-    )
-    return [as_shown(row, categorizer) for row in rows]
+    return read_transactions(conn, "is_new = 1")
 
 
 def confirm(conn: sqlite3.Connection, up_to: int) -> None:

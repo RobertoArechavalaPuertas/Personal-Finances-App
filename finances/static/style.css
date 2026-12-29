@@ -118,6 +118,13 @@ input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0; }
 #transactions { scroll-margin-top: 3.75rem; }
 .picker > p { padding: 0; border-top: 1px solid var(--line); }
 .picker > p a { padding-inline: 1rem; color: var(--muted); font-size: .9rem; }
+/* After a change, the list comes back with this payment about halfway down the screen. */
+.transaction { scroll-margin-top: max(0px, 50vh - 7.5rem); scroll-margin-top: max(0px, 50svh - 7.5rem); }
+.note { display: block; color: var(--muted); font-size: .85rem; }
+.shared { padding: 0 1rem 1rem; font-size: .9rem; }
+.shared p { margin: 0 0 .5rem; }
+.shared li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .25rem 0; }
+.when form { margin-top: .5rem; }
 .reason { display: block; margin-top: .15rem; font-size: .9rem; font-weight: 600; }
 .picker + section h2 { margin-top: 1.5rem; }
 @media (min-width: 40rem) {

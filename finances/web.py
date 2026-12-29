@@ -6,21 +6,23 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import Depends, FastAPI, Form, Request, UploadFile
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from finances import bank, categories, db, inbox
+from finances import bank, categories, db, inbox, shared
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
-from finances.filters import Filters, read_filters
+from finances.filters import Filters, place_after, read_filters
 from finances.importers import ImportFileError, parse
+from finances.money import money
 from finances.origins import file_payments, uses_a_bank, uses_a_real_bank
 from finances.private import PrivateAccess, is_forwarded
 from finances.review import to_review
@@ -42,13 +44,17 @@ SECURITY_HEADERS = {
 }
 
 
-def money(cents: int) -> str:
-    return f"{'−' if cents < 0 else ''}€{abs(cents) // 100:,}.{abs(cents) % 100:02}"
-
-
 def short_date(day: str) -> str:
     booked = date.fromisoformat(day)
     return f"{booked.day} {booked:%b}"
+
+
+def full_date(day: str) -> str:
+    return f"{short_date(day)} {day[:4]}"
+
+
+def month_name(day: str) -> str:
+    return f"{date.fromisoformat(day):%B %Y}"
 
 
 def asked_filters(month: str = "", category: str = "", show: str = "") -> FilterValues:
@@ -68,6 +74,8 @@ Sent = Annotated[FilterValues, Depends(sent_filters)]
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["money"] = money
 templates.env.filters["short_date"] = short_date
+templates.env.filters["full_date"] = full_date
+templates.env.filters["month_name"] = month_name
 templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
 
 
@@ -148,18 +156,67 @@ def create_app(
         sent: Sent,
         back: OptionalText = "",
     ):
+        came_from = _list(conn, sent, back)
+        before = came_from.ids(conn)
         try:
             categories.assign(conn, transaction_id, category_id, applies_to == "merchant")
         except CategoryError as error:
             return PlainTextResponse(str(error), 400)
-        if back == "new":
-            return RedirectResponse("/new", 303)
-        filters = _filters(conn, sent)
-        still_listed = not filters.review and (
-            filters.category is None or filters.category.id == category_id
-        )
-        place = f"t{transaction_id}" if still_listed else "transactions"
-        return RedirectResponse(f"{filters.address}#{place}", 303)
+        return came_from.again(conn, before, transaction_id)
+
+    def expenses_page(
+        request: Request, conn: sqlite3.Connection, refund_id: int, came_from: "ListShown",
+        older: bool = False, error: str | None = None,
+    ):
+        """Where the user says which expense some money pays back."""
+        try:
+            refund = shared.refund(conn, refund_id)
+        except shared.SharedError as problem:
+            return PlainTextResponse(str(problem), 400)
+        expenses, first_day = shared.expenses_near(conn, refund, older)
+        month = refund.booking_date[:7]
+        query = urlencode(came_from.fields | {"older": "yes"})
+        return templates.TemplateResponse(request, "pays_back.html", {
+            "refund": refund,
+            "expenses": expenses,
+            "left": {e.id: shared.left_for(e, refund_id) for e in expenses},
+            "other_months": any(e.booking_date[:7] != month for e in expenses),
+            "first_older": next((e.id for e in expenses if e.booking_date < first_day), None),
+            "older_address": not older and shared.has_older(conn, first_day)
+            and f"/pays-back/{refund_id}?{query}#older",
+            "fields": came_from.fields,
+            "back_address": f"{came_from.address}#t{refund_id}",
+            "error": error,
+        }, status_code=400 if error else 200)
+
+    @app.get("/pays-back/{refund_id}")
+    def choose_expense(
+        request: Request, conn: Conn, refund_id: int, asked: Asked, back: str = "", older: str = ""
+    ):
+        return expenses_page(request, conn, refund_id, _list(conn, asked, back), older == "yes")
+
+    @app.post("/pays-back/{refund_id}")
+    def link_refund(
+        request: Request, conn: Conn, refund_id: int, expense_id: Annotated[int, Form()],
+        sent: Sent, back: OptionalText = "",
+    ):
+        came_from = _list(conn, sent, back)
+        before = came_from.ids(conn)
+        try:
+            shared.link(conn, refund_id, expense_id)
+        except shared.SharedError as error:
+            return expenses_page(request, conn, refund_id, came_from, error=str(error))
+        return came_from.again(conn, before, refund_id)
+
+    @app.post("/pays-back/{refund_id}/undo")
+    def unlink_refund(
+        conn: Conn, refund_id: int, transaction_id: Annotated[int, Form()], sent: Sent, back: OptionalText = ""
+    ):
+        """`transaction_id` is the payment where the button was: the refund or its expense."""
+        came_from = _list(conn, sent, back)
+        before = came_from.ids(conn)
+        shared.unlink(conn, refund_id)
+        return came_from.again(conn, before, transaction_id)
 
     @app.get("/categories")
     def edit_categories(request: Request, conn: Conn, asked: Asked):
@@ -318,6 +375,39 @@ def create_app(
         return _load(request, conn, "sample.csv", sample_csv(date.today()).encode())
 
     return app
+
+
+@dataclass(frozen=True)
+class ListShown:
+    """The list a form is in, to go back to the same place: the dashboard's, or the new payments."""
+
+    filters: Filters | None  # None for the new payments
+
+    @property
+    def fields(self) -> dict[str, str]:
+        return self.filters.values if self.filters else {"back": "new"}
+
+    @property
+    def address(self) -> str:
+        return self.filters.address if self.filters else "/new"
+
+    def ids(self, conn: sqlite3.Connection) -> list[int]:
+        if self.filters is None:
+            return [t.id for t in inbox.new_payments(conn)]
+        month = f"{self.filters.month:%Y-%m}"
+        transactions = month_summary(conn, month).transactions
+        reasons = to_review(conn, month, transactions) if self.filters.review else {}
+        return [t.id for t in self.filters.apply(transactions, reasons)]
+
+    def again(self, conn: sqlite3.Connection, before: list[int], changed: int) -> RedirectResponse:
+        """Go back to the list after a change in one of its payments."""
+        place = place_after(before, set(self.ids(conn)), changed)
+        nowhere = "#transactions" if self.filters else ""
+        return RedirectResponse(self.address + (f"#t{place}" if place else nowhere), 303)
+
+
+def _list(conn: sqlite3.Connection, values: FilterValues, back: str) -> ListShown:
+    return ListShown(None if back == "new" else _filters(conn, values))
 
 
 def _filters(conn: sqlite3.Connection, values: FilterValues) -> Filters:

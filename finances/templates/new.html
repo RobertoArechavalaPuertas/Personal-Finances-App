@@ -8,7 +8,7 @@
 <p>Each one already has a suggested category. Change it if it is wrong.</p>
 <ul class="card">
   {% for t in transactions %}
-  {{ transaction(t, categories, {"back": "new"}, open=loop.first) }}
+  {{ transaction(t, categories, {"back": "new"}) }}
   {% endfor %}
 </ul>
 {% if transactions | rejectattr("category.kind", "equalto", uncategorized) | list %}

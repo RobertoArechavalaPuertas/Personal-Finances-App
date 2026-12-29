@@ -4,10 +4,20 @@ Everything comes from the bank's payments. This module adds them up and changes 
 """
 
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from finances.categories import UNCATEGORIZED, Categorizer, Category, merchant_of
+
+
+class Linked(NamedTuple):
+    """The other side of a shared expense."""
+
+    id: int
+    booking_date: str
+    description: str
+    cents: int
 
 
 @dataclass(frozen=True)
@@ -22,6 +32,13 @@ class MonthTransaction:
     has_merchant: bool
     is_chosen: bool  # the user picked the category, for it or for its merchant
     may_be_transfer: bool  # its text says so, but it was with someone
+    pays_back: Linked | None = None  # the expense this money pays back
+    paid_back: tuple[Linked, ...] = ()  # what others paid back of this expense
+
+    @property
+    def share(self) -> int:
+        """What an expense really costs the user."""
+        return -self.signed_cents - sum(refund.cents for refund in self.paid_back)
 
 
 @dataclass(frozen=True)
@@ -51,43 +68,72 @@ class MonthSummary:
         return self.income - self.expenses
 
 
-def as_shown(row: sqlite3.Row, categorizer: Categorizer) -> MonthTransaction:
-    """A row of the transactions table, with its category."""
+def read_transactions(conn: sqlite3.Connection, where: str, values: tuple = ()) -> list[MonthTransaction]:
+    """The payments that meet an SQL condition, newest first, each with its category."""
+    rows = conn.execute(
+        f"SELECT * FROM transactions WHERE {where} ORDER BY booking_date DESC, id DESC", values
+    ).fetchall()
+    categorizer = Categorizer(conn)
+    refunds = defaultdict(list)
+    for refund in conn.execute(
+        "SELECT * FROM transactions WHERE pays_back IS NOT NULL ORDER BY booking_date, id"
+    ):
+        refunds[refund["pays_back"]].append(_linked(refund))
+    expenses = {expense["id"]: expense for expense in conn.execute(
+        "SELECT * FROM transactions WHERE id IN"
+        " (SELECT pays_back FROM transactions WHERE pays_back IS NOT NULL)"
+    )}
+    return [
+        _as_shown(row, categorizer, expenses.get(row["pays_back"]), tuple(refunds.get(row["id"], ())))
+        for row in rows
+    ]
+
+
+def _as_shown(
+    row: sqlite3.Row, categorizer: Categorizer, expense: sqlite3.Row | None, paid_back: tuple[Linked, ...]
+) -> MonthTransaction:
+    # What pays back an expense always has the category that the expense has now.
+    decides = expense or row
     return MonthTransaction(
         row["id"], row["booking_date"], row["account_name"], row["description"], row["payment_text"],
         row["cents"] if row["direction"] == "CRDT" else -row["cents"],
-        categorizer.category_of(row["description"], row["category_id"], row["payment_text"]),
+        categorizer.category_of(decides["description"], decides["category_id"], decides["payment_text"]),
         bool(merchant_of(row["description"])),
         categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
         categorizer.may_be_transfer(row["description"], row["payment_text"]),
+        expense and _linked(expense),
+        paid_back,
     )
+
+
+def _linked(row: sqlite3.Row) -> Linked:
+    return Linked(row["id"], row["booking_date"], row["description"], row["cents"])
 
 
 def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     """Summarize a month written as YYYY-MM."""
-    categorizer = Categorizer(conn)
-    rows = conn.execute(
-        "SELECT * FROM transactions WHERE substr(booking_date, 1, 7) = ?"
-        " ORDER BY booking_date DESC, id DESC",
-        (month,),
-    )
-    income, expenses, set_off, transactions = Counter(), Counter(), Counter(), []
+    transactions = read_transactions(conn, "substr(booking_date, 1, 7) = ?", (month,))
+    income, expenses, set_off = Counter(), Counter(), Counter()
     moved = Counter()  # by direction
     not_counted = Counter()
-    for row in rows:
-        transaction = as_shown(row, categorizer)
-        signed, category = transaction.signed_cents, transaction.category
-        if category.kind == "income" or (category.kind == UNCATEGORIZED and signed > 0):
-            income[category.name] += signed
-        elif category.kind != "ignored":
-            expenses[category.name] -= signed  # so a refund lowers its category
-        moved[row["direction"]] += row["cents"]
+    for t in transactions:
+        category, cents = t.category, abs(t.signed_cents)
+        direction = "in" if t.signed_cents > 0 else "out"
+        # Without a category, money in is income, unless it pays back an expense.
+        lowers_uncategorized = category.kind == UNCATEGORIZED and t.pays_back is not None
+        moved[direction] += cents
         if category.kind == "ignored":
-            not_counted[row["direction"]] += row["cents"]
-        elif (category.kind, row["direction"]) in (("expense", "CRDT"), ("income", "DBIT")):
-            set_off[category.name] += row["cents"]
-        transactions.append(transaction)
+            not_counted[direction] += cents
+            continue
+        if category.kind == "income" or (
+            category.kind == UNCATEGORIZED and direction == "in" and not lowers_uncategorized
+        ):
+            income[category.name] += t.signed_cents
+        else:
+            expenses[category.name] -= t.signed_cents  # so a refund lowers its category
+        if lowers_uncategorized or (category.kind, direction) in (("expense", "in"), ("income", "out")):
+            set_off[category.name] += cents
     return MonthSummary(
         income.most_common(), expenses.most_common(), transactions,
-        moved["CRDT"], moved["DBIT"], not_counted["CRDT"], not_counted["DBIT"], set_off.most_common(),
+        moved["in"], moved["out"], not_counted["in"], not_counted["out"], set_off.most_common(),
     )

@@ -20,7 +20,7 @@
 - Account numbers from Enable Banking files are not stored, only their identification hash.
   Descriptions are stored as the bank sends them and can contain names.
 
-- A copy a day is kept in `data/backups`, the latest 14, with the same permissions and also not encrypted. They are on the
+- A copy a day is kept in `data/backups`, the latest 14, and one before each change of the tables, with the same permissions and also not encrypted. They are on the
   same disk: they undo a mistake, but don't survive losing the computer. Any copy elsewhere must be encrypted.
 
 ## `--phone` is not encrypted

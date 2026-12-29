@@ -108,7 +108,8 @@ Never use `tailscale funnel`: it opens an address to the internet. The app refus
 
 ## Go back to a backup
 
-The app keeps a copy a day of the last 14 days it was used, in `data/backups`. Stop the app, keep the current file under another
+The app keeps a copy a day of the last 14 days it was used, in a `backups` folder next to
+the database, and one named `before-update` each time a new version changes its tables. Stop the app, keep the current file under another
 name and copy the backup in its place. For example:
 
 ```bash

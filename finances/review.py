@@ -19,6 +19,8 @@ def to_review(
 
 
 def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
+    if t.pays_back:
+        return []  # the user has said what it is
     name, kind = t.category.name, t.category.kind
     reasons = []
     if kind == UNCATEGORIZED:
@@ -52,7 +54,8 @@ def _maybe_transfers(conn: sqlite3.Connection, month: str) -> set[int]:
                                             AND date(t.booking_date, :after)
                  AND other.cents = t.cents
                  AND other.direction <> t.direction
-                 AND other.account <> t.account)""",
+                 AND other.account <> t.account
+                 AND other.pays_back IS NULL)""",
         {
             "month": month,
             "before": f"-{DAYS_BETWEEN_ACCOUNTS} days",

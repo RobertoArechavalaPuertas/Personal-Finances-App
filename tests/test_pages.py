@@ -212,12 +212,13 @@ def test_moving_a_payment_keeps_the_category(client):
     sent = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', form))
     assert (sent["month"], sent["category"]) == ("2026-01", food)
 
-    # Moved out of the chosen category: go to the list, because the payment is no longer in it.
+    # Moved out of the chosen category: go to the next one, because the payment is no longer in it.
     response = client.post(
         "/assign", data=sent | {"category_id": home, "applies_to": "payment"}, follow_redirects=False
     )
     address = f"/dashboard?month=2026-01&category={food}"
-    assert response.headers["location"] == address + "#transactions"
+    refund = re.search(r'id="(t\d+)">(?:(?!<li).)*?MERCADONA REFUND', page, re.S)[1]
+    assert response.headers["location"] == f"{address}#{refund}"
     assert shown(client.get(address).text) == ["MERCADONA REFUND", "MERCADONA B", "MERCADONA A"]
 
     # Still in the list: go back to it.
@@ -344,7 +345,8 @@ def test_payments_to_review(client):
         "/assign", data=sent | {"category_id": category_id(client, "Food"), "applies_to": "payment"},
         follow_redirects=False,
     )
-    assert response.headers["location"] == "/dashboard?month=2026-01&show=review#transactions"
+    shop = re.findall(r'<li class="transaction" id="(t\d+)">', page)[1]
+    assert response.headers["location"] == f"/dashboard?month=2026-01&show=review#{shop}"
     assert shown(dashboard(client, show="review")) == ["SHOP"]
 
 

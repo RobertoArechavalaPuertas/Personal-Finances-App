@@ -4,7 +4,7 @@
 See where my money goes, from my phone, without typing expenses by hand. One user.
 
 **Totals come only from the bank's payments.** Nothing creates or deletes a payment, or edits its amount, date or text.
-I only choose its category.
+I only choose its category, and which expense a refund pays back.
 
 ## What it does today
 - Connects to a bank through Enable Banking: its sandbox, or Kutxabank. It brings the payments every 6 hours while the app is
@@ -17,6 +17,7 @@ I only choose its category.
 - Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, balance and totals by category in the dashboard.
 - Lists the month's transactions, newest first, for all categories or only one.
+- Links money I receive to the expense it pays back, so a shared expense counts only for my part.
 - Shows how the month's figures are reached, and warns about payments whose category deserves a look.
 - Loading the same data again adds nothing.
 
@@ -28,6 +29,7 @@ I only choose its category.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
 - **New payments**: the ones to classify, of any month. Reached from the dashboard.
+- **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
 - **Edit categories**: rename, change how each one counts, delete. Reached from the category dropdown.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
@@ -54,6 +56,26 @@ Each category counts as an expense, as income or not at all. I can change that i
 
 So this always holds: money in − money out = balance + not counted in − not counted out.
 
+## Shared expenses
+I pay a dinner of €40.00 and get €20.00 back by Bizum: my real expense is €20.00. In the money that came in, "Pays back an
+expense" lists what I paid from 60 days before to 7 days after, newest first, and older expenses if I ask.
+- Nothing is linked by itself. The app only keeps my choice: amounts, dates and texts stay as the bank sent them, and
+  the links stay when the bank is updated.
+- An expense can have several refunds; a refund pays back only one expense. Together they can't exceed the expense.
+- The expense keeps its amount and also shows "Your share". Opened, it lists its refunds, each with "Unlink".
+- A refund always has the category its expense has now, and lowers it, also in Uncategorized. It is not income, and leaves "to
+  review" and the new payments. If the expense is not counted, neither is the refund. If the expense is in an income
+  category, both count there: the expense lowers that income and the refund restores its part.
+- Choosing a category only for the refund unlinks it. Choosing one for its whole merchant doesn't affect linked refunds.
+- Unlinking gives the refund back the category it had on its own.
+- Each payment counts in the month of its bank date. If the refund comes in another month, it lowers that month's
+  expenses, not those of the month I paid. The page says so.
+
+## Keeping the place in a list
+After choosing a category, linking or unlinking, the list comes back to the same payment, about halfway down the screen. If it is no
+longer in the list, to the next one that is left, or to the one before if there is none. Payments never open by themselves.
+Near the start or the end of a page, it can't be halfway.
+
 ## Payments to review
 The dashboard counts them each month and lists them with the reason. It only warns: nothing changes by itself.
 - It is in Uncategorized.
@@ -63,6 +85,8 @@ The dashboard counts them each month and lists them with the reason. It only war
   transfer between my accounts. If I mark only one half as a transfer, the other is still listed.
 - It still counts, but a built-in rule would leave it out for what the payment says, such as "TRASPASO", although the
   other party has a name: maybe a transfer between my accounts too.
+
+Money linked to the expense it pays back is never listed, nor makes that expense look like a transfer.
 
 Choosing a category by hand, for the payment or its merchant, ends the last four. If I then delete that category, or change how it counts, they can
 appear again until I confirm the category.
@@ -97,6 +121,11 @@ Same account, amount and direction, plus either:
 Each stored payment matches only one loaded payment, so two identical coffees stay two.
 Known limit: if two identical payments on one day come in separate files, each holding only one, they count as one
 unless both the reference and the text differ.
+
+## Copies of the database
+The app keeps a copy a day of the last 14 days it was used. When a new version has to change the tables, it always makes
+another copy first, named "before-update", which it never replaces or removes. If it can't, it changes nothing, says why and
+doesn't start.
 
 ## How updates work
 - The app asks the bank by itself 6 hours after the last time, counting the times I press the button. If the app was

@@ -9,7 +9,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Never ask for a key in chat. Never deploy or expose anything publicly without asking.
 - Bank access is read-only: no payment code.
 - Totals come only from the bank's payments. Nothing may create or delete a payment, or edit its amount, date or
-  text. The user only chooses its category. No manual expenses.
+  text. The user only chooses its category, and which expense a refund pays back. No manual expenses.
 - The owner is a data engineer: explain key decisions in plain language and ask about architecture changes.
 - The owner is designing the look. Work on behavior and keep pages plain unless asked.
 
@@ -24,20 +24,21 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/categories.py`: built-in rules, the user's categories and choices
 - `finances/db.py`: tables and migrations
 - `finances/summary.py`: month totals and how they are reached
+- `finances/shared.py`: linking a refund to the expense it pays back
 - `finances/review.py`: payments whose category deserves a look; it only warns
 - `finances/origins.py`: telling payments from files and from a bank apart
 - `finances/enable_banking.py`: calls to the Enable Banking API
 - `finances/bank.py`: connecting, updating and disconnecting a bank
 - `finances/updater.py`: asking the bank every 6 hours while the app is open
 - `finances/inbox.py`: new payments waiting for the user to look at their category
-- `finances/backup.py`: a copy of the database a day
+- `finances/backup.py`: a copy of the database a day, and one before migrating
 - `finances/private.py`: access from the owner's devices through Tailscale
 - `finances/filters.py`: the dashboard's month, category and review list, read from the web address
 - `finances/web.py`: pages and access checks
 
 ## Pages
 - `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
-  `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
+  `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
@@ -51,10 +52,14 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.
 - A database has sandbox or real payments, never both: `environments_used`. Real banks are listed in `bank.REAL_BANKS`.
 - `checked_at` is written before asking the bank, so a restart never asks more than the bank allows.
+- `pays_back` is set only on money in, only by the user. Such a refund takes its category from its expense in
+  `summary._as_shown`, and its own `category_id` waits for when it is unlinked. Read payments with `read_transactions`.
+- Every change made from a list goes back with `ListShown.again`, which keeps the place. Don't redirect by hand.
+- Migrating an existing database always copies it first, and stops if it can't.
 - Money is whole cents, never floats. Amounts have no sign; `direction` is `DBIT` (out) or `CRDT` (in).
 - Never identify a transaction by the bank's `entry_reference` alone. It can be missing, shared or change.
 - Two identical payments on one day are both real. Do not add a unique constraint to "fix" duplicates.
-- Only the user's own choices are stored (`merchant_categories`, `transactions.category_id`). Never save a
+- Only the user's own choices are stored (`merchant_categories`, `transactions.category_id` and `pays_back`). Never save a
   category worked out from a rule.
 - Category names belong to the user and can change. In code, use ids and kinds, never names.
 - Tests never call the real API: use `tests/fake_enable_banking.py`, and keep it faithful to the API reference.

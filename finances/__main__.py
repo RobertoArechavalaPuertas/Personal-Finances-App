@@ -25,9 +25,13 @@ def main() -> None:
 
     path = os.environ.get("FINANCES_DB", "data/finances.db")
     try:
-        backup.daily(path)  # before a new version changes any table
+        backup.daily(path)
     except (OSError, sqlite3.Error) as error:
         print(f"\n  Today's backup could not be made: {error}")
+    try:
+        has_real_payments = _has_real_payments(path)  # opening it also updates its tables
+    except db.NotMigratedError as error:
+        parser.exit(1, f"\n  {error}\n")
 
     password = access = None
     host = "127.0.0.1"
@@ -39,7 +43,7 @@ def main() -> None:
         print(f"\n  On your devices, open: https://{access.host}")
         print(f"  The first time, also run: tailscale serve --bg {args.port}\n")
     elif args.phone:
-        if _has_real_payments(path):
+        if has_real_payments:
             parser.exit(1, "\n  This database has your real payments, and --phone is not encrypted."
                            " Use --private. See the README.\n")
         host = "0.0.0.0"

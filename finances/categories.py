@@ -180,7 +180,8 @@ def assign(
 ) -> None:
     """Choose the category of one payment, or of every payment to its merchant.
 
-    Payments moved one by one keep their own choice when their merchant changes.
+    Payments moved one by one keep their own choice when their merchant changes. A payment that
+    pays back an expense keeps following it, unless the choice is for that payment alone.
     """
     with conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -205,8 +206,9 @@ def assign(
                 [(new["id"],) for new in waiting if merchant_of(new["description"]) == merchant],
             )
         conn.execute(
-            "UPDATE transactions SET category_id = ?, choice_moved = 0, is_new = 0 WHERE id = ?",
-            (None if whole_merchant else category_id, transaction_id),
+            "UPDATE transactions SET category_id = ?, choice_moved = 0, is_new = 0,"
+            " pays_back = CASE WHEN ? THEN pays_back END WHERE id = ?",
+            (None if whole_merchant else category_id, whole_merchant, transaction_id),
         )
 
 

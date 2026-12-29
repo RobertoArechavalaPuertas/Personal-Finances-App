@@ -63,6 +63,21 @@ class Filters:
         return [t for t in transactions if t.category.id == self.category.id]
 
 
+def place_after(before: list[int], after: set[int], changed: int) -> int | None:
+    """Where to look in a list after a change in one of its payments, by their ids.
+
+    The same payment if it is still there. If not, the next one that is left, or else the
+    one before: a change for a whole merchant can take several out.
+    """
+    if changed in after:
+        return changed
+    if changed not in before:
+        return None
+    position = before.index(changed)
+    nearest = before[position + 1:] + before[:position][::-1]
+    return next((id for id in nearest if id in after), None)
+
+
 def read_filters(month: str, category: str, show: str, categories: list[Category]) -> Filters:
     review = show == "review"
     return Filters(
