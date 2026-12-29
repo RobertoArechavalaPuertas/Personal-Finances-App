@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_month.html" import month_picker %}
+{% block title %}Analytics{% endblock %}
+{% macro line(name, cents, percent, color) %}
+<li><a class="row" href="{{ links[name] }}">
+  <svg class="dot {{ color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">{% if color %}<circle cx="6" cy="6" r="6"/>{% endif %}</svg>
+  <span class="what">{{ name }}</span>
+  <span class="amount">{{ cents | money }}</span>
+  <span class="percent">{{ percent }}</span>
+</a></li>
+{% endmacro %}
+{% block main %}
+{{ month_picker(filters.month, filters.previous.analytics, filters.next.analytics) }}
+<div class="charts">
+{% for heading, total, pie in charts %}
+<section>
+  <h2>{{ heading }}</h2>
+  <p class="total">{{ total | money }}</p>
+  {% if pie.slices or pie.not_drawn %}
+  <div class="card">
+    {% if pie.slices %}
+    <svg class="pie" viewBox="-101 -101 202 202" role="img" aria-label="{{ heading }}. {{ pie.description }}">
+      {% for s in pie.slices %}
+      <path class="{{ s.color }}" d="{{ s.path }}"><title>{{ s.name }}: {{ s.cents | money }}, {{ s.percent }}</title></path>
+      {% endfor %}
+      {% for s in pie.separators %}
+      <line x2="{{ s.x }}" y2="{{ s.y }}" stroke-width="{{ s.width }}"/>
+      {% endfor %}
+    </svg>
+    {% else %}
+    <p class="date">There is nothing to draw: no category is above zero.</p>
+    {% endif %}
+    <ul class="legend">
+      {% for s in pie.slices %}
+      {% if s.members %}
+      <li>
+        <div class="row">
+          <svg class="dot {{ s.color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="6"/></svg>
+          <span class="what">{{ s.name }}</span>
+          <span class="amount">{{ s.cents | money }}</span>
+          <span class="percent">{{ s.percent }}</span>
+        </div>
+        <ul class="members">
+          {% for name, cents, percent in s.members %}{{ line(name, cents, percent, s.color) }}{% endfor %}
+        </ul>
+      </li>
+      {% else %}
+      {{ line(s.name, s.cents, s.percent, s.color) }}
+      {% endif %}
+      {% endfor %}
+      {% for name, cents in pie.not_drawn %}{{ line(name, cents, "", "") }}{% endfor %}
+    </ul>
+    {% if pie.has_negative and pie.slices %}
+    <p class="date">A negative category can't be a slice, so it is only in the list and the percentages are of the {{ pie.drawn | money }} drawn.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <p>{{ "No expenses" if loop.first else "No income" }} this month.</p>
+  {% endif %}
+</section>
+{% endfor %}
+</div>
+{% if latest and latest != filters and not summary.transactions %}
+<p><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
+{% endif %}
+{% endblock %}

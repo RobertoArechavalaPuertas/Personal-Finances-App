@@ -1,8 +1,11 @@
 <!doctype html>
 {% set path = request.url.path %}
+{# The dashboard and the charts keep the month when going from one to the other. #}
+{% set kept = "?month=" ~ menu_month if menu_month else "" %}
 {% set sections = [
   ("/", "Home", path == "/"),
-  ("/dashboard", "Dashboard", path.startswith(("/dashboard", "/categories", "/new", "/pays-back"))),
+  ("/dashboard" ~ kept, "Dashboard", path.startswith(("/dashboard", "/categories", "/new", "/pays-back"))),
+  ("/analytics" ~ kept, "Analytics", path == "/analytics"),
   ("/bank", "Bank", path.startswith("/bank")),
   ("/load", "Load data", path.startswith("/load")),
 ] %}

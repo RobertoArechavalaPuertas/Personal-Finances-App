@@ -15,7 +15,7 @@ I only choose its category, and which expense a refund pays back.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
   merchant, a built-in rule, "Uncategorized".
 - Moves one payment, or every past and future payment to that merchant.
-- Shows a month's income, expenses, balance and totals by category in the dashboard.
+- Shows a month's income, expenses and balance in the dashboard, and its totals by category as pie charts in Analytics.
 - Lists the month's transactions, newest first, for all categories or only one.
 - Links money I receive to the expense it pays back, so a shared expense counts only for my part.
 - Shows how the month's figures are reached, and warns about payments whose category deserves a look.
@@ -24,10 +24,11 @@ I only choose its category, and which expense a refund pays back.
 ## Pages
 - **Home**: the landing. It shows no financial data.
 - **Dashboard**: the month, three cards (income, expenses, balance), adding a category, how the figures are calculated,
-  a category dropdown, transactions and totals by category. On wide screens the dropdown and the totals by category are on the left.
+  a category dropdown and transactions. On wide screens the dropdown is on the left. Income is green, expenses red.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
+- **Analytics**: a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
 - **New payments**: the ones to classify, of any month. Reached from the dashboard.
 - **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
 - **Edit categories**: rename, change how each one counts, delete. Reached from the category dropdown.
@@ -55,6 +56,17 @@ Each category counts as an expense, as income or not at all. I can change that i
   one. It is taken off both sides, because it lowers its own category instead of adding to the other card.
 
 So this always holds: money in − money out = balance + not counted in − not counted out.
+
+## Charts
+Analytics uses the same totals as the dashboard's cards, so refunds and linked money are already taken off, and what is not
+counted doesn't appear.
+- Slices go from largest to smallest, clockwise from the top. The list beside them has every category with its amount and percentage, and
+  opens the dashboard with that month and category.
+- With more than 8 categories, the 7 largest are drawn and the rest are one slice, "Other categories". The list still has them all.
+- A category at zero or below can't be a slice: it is only in the list, without a percentage. The percentages are of what is
+  drawn, and the page says so when a category is negative.
+- Percentages are rounded to one decimal, so they may add up to 99.9% or 100.1%.
+- A color goes with the position in the chart, not with the category, so it can change from month to month.
 
 ## Shared expenses
 I pay a dinner of €40.00 and get €20.00 back by Bizum: my real expense is €20.00. In the money that came in, "Pays back an

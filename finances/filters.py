@@ -32,6 +32,11 @@ class Filters:
         return f"/dashboard?{urlencode(self.values)}"
 
     @property
+    def analytics(self) -> str:
+        """The charts of the same month, which are always about every category."""
+        return f"/analytics?month={self.month:%Y-%m}"
+
+    @property
     def edit_categories(self) -> str:
         return f"/categories?{urlencode(self.values)}"
 

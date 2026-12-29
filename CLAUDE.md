@@ -25,6 +25,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/db.py`: tables and migrations
 - `finances/summary.py`: month totals and how they are reached
 - `finances/shared.py`: linking a refund to the expense it pays back
+- `finances/charts.py`: the pie charts of those totals, as SVG
 - `finances/review.py`: payments whose category deserves a look; it only warns
 - `finances/origins.py`: telling payments from files and from a bank apart
 - `finances/enable_banking.py`: calls to the Enable Banking API
@@ -38,10 +39,13 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 
 ## Pages
 - `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
+  `/analytics` has the totals by category as charts; both carry their month in the menu (`menu_month`).
   `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
+- Charts are SVG made on the server, with classes: the policy also blocks `style` attributes. The order of the slice
+  colors was checked for color blindness: check it again before changing it.
 - Colors come from the variables in `:root`. Never put `--stone` text on white, or white text on `--stone`.
 
 ## Easy to get wrong

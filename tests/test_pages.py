@@ -84,12 +84,13 @@ def test_only_own_images_were_added_to_the_security_policy(client):
 
 @pytest.mark.parametrize(
     "path, current",
-    [("/", "Home"), ("/dashboard", "Dashboard"), ("/bank", "Bank"), ("/load", "Load data")],
+    [("/", "Home"), ("/dashboard", "Dashboard"), ("/analytics", "Analytics"), ("/bank", "Bank"), ("/load", "Load data")],
 )
 def test_navigation_is_on_every_page(client, path, current):
     page = client.get(path).text
-    nav = re.search(r"<nav.*?</nav>", page, re.S)[0]
-    assert re.findall(r'href="([^"]+)"', nav) == ["/", "/dashboard", "/bank", "/load"]
+    # The dashboard and the charts also carry their month, tested in test_analytics.py.
+    nav = re.sub(r"\?month=[0-9-]+", "", re.search(r"<nav.*?</nav>", page, re.S)[0])
+    assert re.findall(r'href="([^"]+)"', nav) == ["/", "/dashboard", "/analytics", "/bank", "/load"]
     assert current_page(page) == [current]
     # The same menu everywhere: only the mark of the current page changes.
     home_nav = re.search(r"<nav.*?</nav>", client.get("/").text, re.S)[0]
@@ -106,26 +107,25 @@ def test_dashboard_has_everything_in_order(client):
     page = dashboard(client)
     places = [page.index(text) for text in (
         "January <span", '<dl class="totals"', ">Add category</button>", '<details class="breakdown',
-        '<details class="picker', 'id="transactions"', "Expenses by category",
+        '<details class="picker', 'id="transactions"',
     )]
     assert places == sorted(places)
     assert heading(page) == "January 2026"
-    for gone in ("Track +", "Apply", "Remove filters", 'id="categories"', "Delete", "Add expense"):
+    for gone in ("Track +", "Apply", "Remove filters", 'id="categories"', "Delete", "Add expense", "by category"):
         assert gone not in page
     assert shown(page) == NEWEST
 
 
 def test_three_cards_in_order(client):
     cards = re.search(r'<dl class="totals".*?</dl>', dashboard(client), re.S)[0]
-    assert re.findall(r"<div><dt>(.*?)</dt><dd>(.*?)</dd></div>", cards) == [
+    assert re.findall(r"<div[^>]*><dt>(.*?)</dt><dd>(.*?)</dd></div>", cards) == [
         ("Income", "€1,500.00"), ("Expenses", "€254.00"), ("Balance", "€1,246.00"),
     ]
 
 
 def test_totals_always_cover_the_whole_month(client):
     def totals(page):
-        overview = page[page.index("Expenses by category"):]
-        return re.search(r'<dl class="totals".*?</dl>', page, re.S)[0], overview
+        return re.search(r'<dl class="totals".*?</dl>', page, re.S)[0]
 
     assert totals(dashboard(client, category=category_id(client, "Food"))) == totals(dashboard(client))
 
@@ -192,7 +192,7 @@ def test_amounts_have_a_sign_and_a_color(client):
 2026-03-05,TRASPASO AHORRO,30.00,EUR,Main,e
 """)})
     page = dashboard(client, month="2026-03")
-    listed = page[page.index('id="transactions"'):page.index("Expenses by category")]
+    listed = page[page.index('id="transactions"'):page.index("</section>")]
     assert re.findall(r'<span class="(amount[^"]*)">(.*?)</span>', listed) == [
         ("amount", "+€30.00"),
         ("amount", "−€250.00"),

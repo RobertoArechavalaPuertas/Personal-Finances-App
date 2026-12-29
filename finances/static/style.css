@@ -20,6 +20,19 @@
   --feature: light-dark(var(--egyptian), #16324b);
   --on-feature: #ffffff;
   --on-feature-muted: #b7d0e2;
+  /* The cards. Dark enough for --on-feature-muted, not only for white. */
+  --income: #195f3d;
+  --expenses: #a3261c;
+  /* Chart slices. Their order in finances/charts.py matters: neighbours must be told apart by everyone. */
+  --slice-1: light-dark(#257de0, #338ced);
+  --slice-2: light-dark(#f47230, #e76624);
+  --slice-3: light-dark(#00b894, #00a888);
+  --slice-4: light-dark(#f2a600, #d28e05);
+  --slice-5: light-dark(#ee7fac, #e24d8b);
+  --slice-6: light-dark(#008a17, #0aac23);
+  --slice-7: light-dark(#6a4ce2, #9887ef);
+  --slice-8: light-dark(#ec4647, #eb6263);
+  --slice-other: light-dark(#7f8c98, #6b7681);
   --tint: light-dark(#dfecf5, #10202f);
   --paper: #ffffff; /* behind the drawing in both modes: its shadow is made for white */
   --error: light-dark(#a3261c, #ff9d92);
@@ -82,6 +95,8 @@ main { padding-block: 2rem 4rem; }
 .month a:hover { background: var(--hover); }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; }
 .totals div { min-width: 0; padding: .9rem .5rem; border-radius: 1rem; background: var(--feature); color: var(--on-feature); }
+.totals .income { background: var(--income); }
+.totals .expenses { background: var(--expenses); }
 .totals dt { color: var(--on-feature-muted); font-size: .85rem; }
 /* On a phone, each card holds up to six figures and cents. */
 .totals dd { margin: .15rem 0 0; font-size: clamp(.8rem, 3.6vw, 2.25rem); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
@@ -132,14 +147,41 @@ input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0; }
   .totals div { padding: 1.1rem 1.25rem 1.25rem; }
 }
 @media (min-width: 64rem) {
-  /* The left column is as wide as the first card. Rows: the dropdown, then the totals under it. */
+  /* The left column is as wide as the first card. */
   .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
   .breakdown { grid-column: span 2; }
-  .board { grid-template: auto 1fr / repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
-  #transactions { grid-area: 1 / 2 / 3 / 4; scroll-margin-top: 30rem; }
+  .board { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
+  #transactions { grid-column: 2 / 4; scroll-margin-top: 30rem; }
   .picker + section h2 { margin-top: 0; }
 }
 .totals dd, .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Analytics */
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 1.5rem; }
+.charts h2 { margin-top: 0; }
+.charts .total { margin: 0 0 .75rem; color: var(--title); font-size: 1.75rem; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.charts .card { padding: 1rem 0 .5rem; }
+.charts .card > p { margin: .5rem 1rem; }
+.pie { display: block; width: min(17rem, 100% - 2rem); margin: 0 auto 1rem; }
+.pie line { stroke: var(--card); }
+.legend .row { align-items: center; gap: .6rem; min-height: 2.75rem; padding-block: .35rem; color: var(--text); text-decoration: none; }
+.legend a:hover { background: var(--hover); }
+.legend a:focus-visible { outline-offset: -3px; border-radius: .625rem; }
+.legend .what { overflow-wrap: anywhere; }
+.legend .percent { min-width: 3.6rem; color: var(--muted); font-size: .85rem; text-align: right; font-variant-numeric: tabular-nums; }
+.members .row { padding-left: 2.2rem; }
+.dot { flex: none; }
+.slice-1 { fill: var(--slice-1); }
+.slice-2 { fill: var(--slice-2); }
+.slice-3 { fill: var(--slice-3); }
+.slice-4 { fill: var(--slice-4); }
+.slice-5 { fill: var(--slice-5); }
+.slice-6 { fill: var(--slice-6); }
+.slice-7 { fill: var(--slice-7); }
+.slice-8 { fill: var(--slice-8); }
+.slice-other { fill: var(--slice-other); }
+@media (min-width: 48rem) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips details { border: 1px solid var(--line); border-radius: .625rem; background: var(--card); overflow: hidden; }
 .chips details[open] { flex-basis: 100%; border-color: var(--stone); }
@@ -149,7 +191,7 @@ input[type=radio] { width: 1.15rem; height: 1.15rem; margin: 0; }
 
 /* Very narrow phones */
 @media (max-width: 22.4rem) { .totals { grid-template-columns: 1fr; } .totals dd { font-size: 1.5rem; } .totals div { padding-inline: 1rem; } }
-@media (max-width: 22rem) { nav ul { gap: 0; } nav a { padding: 0 .5rem; font-size: .875rem; } nav li:first-child { margin-left: -.5rem; } }
+@media (max-width: 30rem) { nav ul { justify-content: space-between; gap: 0; } nav a { padding: 0 .35rem; font-size: clamp(.75rem, 3.55vw, .95rem); } nav li:first-child { margin-left: -.35rem; } nav li:last-child { margin-right: -.35rem; } }
 
 /* Lists and boxes */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: .625rem; overflow: hidden; }

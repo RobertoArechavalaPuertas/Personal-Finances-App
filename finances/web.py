@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 
 from finances import bank, categories, db, inbox, shared
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
+from finances.charts import pie
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
 from finances.filters import Filters, place_after, read_filters
 from finances.importers import ImportFileError, parse
@@ -122,16 +123,36 @@ def create_app(
         month = f"{filters.month:%Y-%m}"
         summary = month_summary(conn, month)
         reasons = to_review(conn, month, summary.transactions)
-        latest = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
         return templates.TemplateResponse(request, "dashboard.html", {
             "filters": filters,
+            "menu_month": month,
             "summary": summary,
             "reasons": reasons,
             "transactions": filters.apply(summary.transactions, reasons),
-            "latest": latest and filters.in_month(latest[:7]),
+            "latest": _latest(conn, filters),
             "categories": categories.all_categories(conn),
             "new_count": inbox.count(conn),
             "bank_problems": [c.problem for c in bank.connections(conn) if c.problem],
+        })
+
+    @app.get("/analytics")
+    def show_analytics(request: Request, conn: Conn, month: str = ""):
+        filters = _filters(conn, (month, "", ""))
+        summary = month_summary(conn, f"{filters.month:%Y-%m}")
+        by_name = {t.category.name: t.category for t in summary.transactions}
+        return templates.TemplateResponse(request, "analytics.html", {
+            "filters": filters,
+            "menu_month": f"{filters.month:%Y-%m}",
+            "summary": summary,
+            "charts": [
+                ("Expenses by category", summary.expenses, pie(summary.expenses_by_category)),
+                ("Income by category", summary.income, pie(summary.income_by_category)),
+            ],
+            "links": {
+                name: f"{filters.with_category(category).address}#transactions"
+                for name, category in by_name.items()
+            },
+            "latest": _latest(conn, filters),
         })
 
     @app.get("/new")
@@ -412,6 +433,12 @@ def _list(conn: sqlite3.Connection, values: FilterValues, back: str) -> ListShow
 
 def _filters(conn: sqlite3.Connection, values: FilterValues) -> Filters:
     return read_filters(*values, categories.all_categories(conn))
+
+
+def _latest(conn: sqlite3.Connection, filters: Filters) -> Filters | None:
+    """The latest month with data, seen in the same way."""
+    day = conn.execute("SELECT max(booking_date) FROM transactions").fetchone()[0]
+    return filters.in_month(day[:7]) if day else None
 
 
 def _edit_categories(
