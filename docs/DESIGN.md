@@ -19,6 +19,11 @@ Everything is in `finances/static/style.css`: tokens, base, layout, components, 
 - `_month.html`: the month and its arrows.
 - `_done` in `web.py`: after a change, the next page says once what was done.
 
+## Home
+One navy scene from side to side, the same in light and dark mode. The slogan leads; the piggy bank is large, at the
+right, and lit from behind. `piggy-bank-night.webp` has no background and its floor is already blue: it is made for
+`#03203D` only. It never goes under the words, and the page's edges cut it, not a box.
+
 ## Layout
 - **Phone**: the menu is a bar at the bottom. One column.
 - **From 768 px**: the menu goes to the top; cards and charts stand side by side.

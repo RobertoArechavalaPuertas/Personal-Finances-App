@@ -71,9 +71,9 @@ def test_landing(client):
     assert re.findall(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', main) == [
         ("/dashboard", "Open my dashboard"), ("/bank", "Connect a bank"),
     ]
-    assert '<img src="/static/piggy-bank.webp" width="1536" height="1024" alt="">' in main
+    assert '<img src="/static/piggy-bank-night.webp" width="1536" height="1024" alt="">' in main
     assert "€" not in response.text and "MERCADONA" not in response.text
-    image = client.get("/static/piggy-bank.webp")
+    image = client.get("/static/piggy-bank-night.webp")
     assert image.headers["content-type"] == "image/webp"
 
 

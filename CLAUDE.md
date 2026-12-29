@@ -43,7 +43,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
   `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - After a change, redirect with `_done`, which makes the next page say what was done. Its texts are in `DONE`.
-- Every page shares one menu and one background, in `base.html` and `body`. Don't give a page its own.
+- Every page shares one menu and one background, in `base.html` and `body`. Only the landing has its own background, the navy scene of its drawing.
 - No JavaScript and no external files. The Content-Security-Policy only allows the app's own styles and images.
 - Charts are SVG made on the server, with classes: the policy also blocks `style` attributes. The order of the slice
   colors was checked for color blindness: check it again before changing it.

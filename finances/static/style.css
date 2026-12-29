@@ -41,7 +41,6 @@
   --slice-7: light-dark(#6a4ce2, #9887ef);
   --slice-8: light-dark(#ec4647, #eb6263);
   --slice-other: light-dark(#7f8c98, #6b7681);
-  --paper: #ffffff; /* behind the drawing in both modes: its shadow is made for white */
   --good: light-dark(#1d6b45, #7fd0a5);
   --good-soft: light-dark(#e5f3eb, #15322a);
   --bad: light-dark(#a3261c, #ff9d92);
@@ -230,31 +229,36 @@ summary:focus-visible, a.row:focus-visible { outline-offset: -3px; border-radius
 .facts dd { overflow-wrap: anywhere; }
 
 /* 5. Pages --------------------------------------------------------------- */
-/* Home */
-.home { gap: 2rem; }
-.hero { display: grid; gap: 1.5rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--card); box-shadow: var(--shadow); }
-.pitch { padding: 2rem 1.5rem 0; }
+/* Home: one navy scene from side to side, in both modes. The drawing is lit for it and has no edges. */
+.home { --side: max(1.5rem, 50vw - 35.5rem); display: flex; flex-direction: column; gap: 0; max-width: none; min-height: calc(100vh - 3.5rem); min-height: calc(100svh - 3.5rem); padding-inline: 0; overflow: hidden; color-scheme: dark; --tint: #12395f; background: var(--egyptian); color: var(--text); }
+.hero { position: relative; display: flow-root; }
+.pitch { position: relative; z-index: 1; padding: 1rem 1.5rem 0; }
 .eyebrow { display: inline-block; margin-bottom: 1rem; padding: .25rem .75rem; border-radius: 1rem; background: var(--tint); color: var(--title); font-size: .8125rem; font-weight: 650; }
-.hero h1 { font-size: clamp(2rem, 11vw, 4rem); line-height: 1.05; letter-spacing: -.04em; }
+.hero h1 { font-size: clamp(2.25rem, 12.4vw, 5rem); line-height: 1; letter-spacing: -.045em; }
 .hero h1 span { display: block; white-space: nowrap; }
-.hero .lead { margin: 1.25rem 0 1.75rem; font-size: 1.0625rem; }
-.art { background: var(--paper); }
+.hero .lead { margin: 1.25rem 0 1.75rem; color: var(--on-feature-muted); font-size: 1.0625rem; }
+.hero .secondary { background: color-mix(in srgb, var(--egyptian) 70%, transparent); }
+.hero .secondary:hover { background: var(--tint); }
+/* The light behind the drawing, which fades into the navy. */
+.art { position: relative; width: 122%; margin: 0 0 0 -9%; background: radial-gradient(closest-side, #2f6a98a0, #2f6a9840 55%, transparent) 65% 45% / 100% 100% no-repeat; mask: linear-gradient(to right, #0000 3%, #000 20%) intersect, linear-gradient(to top, #0000, #000 7%); }
 .art img { display: block; width: 100%; height: auto; }
-.benefits { display: grid; gap: 1rem; }
-.benefits li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .125rem 1rem; }
+.benefits { position: relative; z-index: 1; display: grid; gap: 1.25rem; padding: 1rem 1.5rem 0; }
+.benefits li { display: grid; grid-template: auto 1fr / auto minmax(0, 1fr); gap: .125rem 1rem; }
 .benefits .tile { grid-row: span 2; }
-.benefits p { color: var(--muted); font-size: .9375rem; }
+.benefits p { color: var(--on-feature-muted); font-size: .9375rem; }
 @media (min-width: 48rem) {
-  .benefits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; padding: .5rem; }
-  .benefits li { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .benefits .tile { grid-row: auto; margin-bottom: .75rem; }
-  .pitch { padding: 3rem 3rem 0; }
+  .home { min-height: calc(100vh - var(--menu)); min-height: calc(100svh - var(--menu)); padding-block: 0 2.5rem; }
+  .hero { display: flex; flex: 1; align-items: center; min-height: 32rem; }
+  .pitch { width: 100%; padding: 2.5rem var(--side); }
+  .hero h1 { font-size: clamp(3.75rem, 8vw, 7rem); }
+  .hero .lead { max-width: 27rem; margin: 1.5rem 0 2rem; font-size: 1.125rem; }
+  .art { position: absolute; right: -9%; bottom: -1rem; width: min(65%, 68rem, max(46rem, 150vh - 20rem)); margin: 0; }
+  .benefits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; padding: 0 var(--side); }
 }
-@media (min-width: 60rem) {
-  .hero { grid-template-columns: 1fr 1fr; align-items: center; min-height: 31rem; }
-  .pitch { padding: 3rem 0 3rem 3.5rem; }
-  .hero h1 { font-size: clamp(3rem, 5vw, 3.75rem); }
-  .art { display: grid; align-self: stretch; align-items: center; padding-right: 1rem; }
+/* A tablet held upright: the words above, the drawing below. */
+@media (min-width: 48rem) and (max-aspect-ratio: 1) {
+  .hero { align-items: flex-start; }
+  .art { right: -12%; width: 92%; }
 }
 
 /* Dashboard */

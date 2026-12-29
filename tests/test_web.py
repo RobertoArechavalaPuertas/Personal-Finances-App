@@ -137,7 +137,7 @@ def test_without_a_password_only_this_computer_is_served(client):
 
 def test_password_protects_every_page(tmp_path):
     client = TestClient(create_app(tmp_path / "web.db", password="s3cret"))
-    for path in ("/", "/dashboard", "/load", "/static/style.css", "/static/piggy-bank.webp"):
+    for path in ("/", "/dashboard", "/load", "/static/style.css", "/static/piggy-bank-night.webp"):
         assert client.get(path).status_code == 401
         assert client.get(path, auth=("me", "wrong")).status_code == 401
         assert client.get(path, auth=("me", "s3cret")).status_code == 200
