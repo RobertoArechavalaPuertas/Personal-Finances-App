@@ -39,13 +39,13 @@ def main() -> None:
             wait_until_up(server, base)
             assert "color-scheme" in call("/static/style.css")
             home = call("/")
-            assert "Smarter money" in home and 'href="/dashboard"' in home, "no landing page"
+            assert "Cuentas claras" in home and 'href="/dashboard"' in home, "no landing page"
             image = re.search(r'<img src="([^"]+)"', home)[1]
             with urllib.request.urlopen(base + image, timeout=5) as response:
                 assert response.headers["Content-Type"] == "image/webp", "no landing image"
-            first = re.search(r"(\d+) new, 0 already there", call("/load-sample", {}))
+            first = re.search(r"(\d+) nuevos, 0 ya estaban", call("/load-sample", {}))
             assert first and int(first[1]) > 0, "first load added nothing"
-            assert f"0 new, {first[1]} already there" in call("/load-sample", {}), "duplicates!"
+            assert f"0 nuevos, {first[1]} ya estaban" in call("/load-sample", {}), "duplicates!"
             print(f"Loaded {first[1]} sample transactions; loading again added 0.")
 
             page = call("/categories", {"name": "Smoke test", "kind": "expense"})
@@ -56,7 +56,7 @@ def main() -> None:
             })
             assert '<span class="category">Smoke test</span>' in call("/dashboard"), "choice not kept"
             print("Created a category and moved a payment to it.")
-            assert "Nothing new to classify" in call("/new")
+            assert "No hay nada nuevo por clasificar" in call("/new")
             assert [p.name[:6] for p in Path(folder, "backups").iterdir()] == ["smoke-"], "no backup"
         finally:
             server.terminate()

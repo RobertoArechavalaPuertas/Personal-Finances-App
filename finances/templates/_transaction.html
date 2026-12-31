@@ -8,7 +8,7 @@
 <form method="post" action="/pays-back/{{ refund_id }}/undo">
   <input type="hidden" name="transaction_id" value="{{ listed_id }}">
   {{ hidden(fields) }}
-  <button class="secondary small" aria-label="Unlink {{ name or "(no description)" }}">Unlink</button>
+  <button class="secondary small" aria-label="Desenlazar {{ name or "(sin descripción)" }}">Desenlazar</button>
 </form>
 {% endmacro %}
 {# The first letter of who it was with. Its color says how the payment counts. #}
@@ -37,10 +37,10 @@
     <summary class="row">
       {{ avatar(t) }}
       <span class="what">
-        <span class="description">{{ t.description or "(no description)" }}</span>
-        <span class="category">{{ "Waits for the Bizum it pays back" if t.is_waiting and t.pays_back else "Bizum to review, not counted yet" if t.is_waiting else t.category.name }}</span>
-        {% if t.paid_back %}<span class="note">Your share: {{ t.share | money }}</span>{% endif %}
-        {% if t.pays_back %}<span class="note">Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | short_date }}</span>{% endif %}
+        <span class="description">{{ t.description or "(sin descripción)" }}</span>
+        <span class="category">{{ "Espera al bizum con el que está enlazado" if t.is_waiting and t.pays_back else "Bizum por revisar, aún no cuenta" if t.is_waiting else t.category.name }}</span>
+        {% if t.paid_back %}<span class="note">Tu parte: {{ t.share | money }}</span>{% endif %}
+        {% if t.pays_back %}<span class="note">Enlazado con {{ t.pays_back.description or "(sin descripción)" }}, {{ t.pays_back.booking_date | short_date }}</span>{% endif %}
         {% if reasons %}<span class="reason">{{ reasons | join(". ") }}</span>{% endif %}
       </span>
       <span class="amount{{ '' if t.category.kind == 'ignored' or t.is_waiting or not t.signed_cents else ' saved' if t.category.kind == 'savings' else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
@@ -50,54 +50,54 @@
       <form method="post" action="/assign">
         <input type="hidden" name="transaction_id" value="{{ t.id }}">
         {{ hidden(fields) }}
-        <label for="c{{ t.id }}">Category</label>
+        <label for="c{{ t.id }}">Categoría</label>
         <select id="c{{ t.id }}" name="category_id">
           {% for category in categories %}
           <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
           {% endfor %}
         </select>
-        {% if not t.is_bizum %}<p class="hint" id="h{{ t.id }}">Save it for</p>{% endif %}
+        {% if not t.is_bizum %}<p class="hint" id="h{{ t.id }}">Guardarla para</p>{% endif %}
         <div class="buttons"{% if not t.is_bizum %} role="group" aria-labelledby="h{{ t.id }}"{% endif %}>
           {% if t.has_merchant %}
-          <button name="applies_to" value="merchant">All from this merchant</button>
+          <button name="applies_to" value="merchant">Todos los de este comercio</button>
           {% endif %}
-          <button{% if t.has_merchant %} class="secondary"{% endif %} name="applies_to" value="payment">{{ "Save" if t.is_bizum else "Only this one" }}</button>
+          <button{% if t.has_merchant %} class="secondary"{% endif %} name="applies_to" value="payment">{{ "Guardar" if t.is_bizum else "Solo este" }}</button>
         </div>
       </form>
       {% if t.pays_back %}
       <div class="shared">
-        <p>Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | full_date }}, <b class="amount">{{ -t.pays_back.cents | money }}</b>.
-        Choosing a category for only this one unlinks it.</p>
+        <p>Enlazado con {{ t.pays_back.description or "(sin descripción)" }}, {{ t.pays_back.booking_date | full_date }}, <b class="amount">{{ -t.pays_back.cents | money }}</b>.
+        Si eliges una categoría solo para este, se desenlaza.</p>
         {% if t.pays_back.booking_date[:7] != t.booking_date[:7] %}
-        <p>This money counts in {{ t.booking_date | month_name }}, the month of its bank date, not in {{ t.pays_back.booking_date | month_name }}.</p>
+        <p>Este dinero cuenta en {{ t.booking_date | month_name }}, el mes de su fecha en el banco, no en {{ t.pays_back.booking_date | month_name }}.</p>
         {% endif %}
         {{ unlink(t.id, t.id, t.pays_back.description, fields) }}
       </div>
       {% elif t.signed_cents > 0 %}
       <div class="shared">
-        <p>Did someone return part of something you paid?</p>
-        <a class="button secondary" href="/pays-back/{{ t.id }}?{{ fields | urlencode }}">Pays back an expense</a>
+        <p>¿Te han devuelto parte de algo que pagaste?</p>
+        <a class="button secondary" href="/pays-back/{{ t.id }}?{{ fields | urlencode }}">Enlazar con un gasto</a>
       </div>
       {% endif %}
       {% if t.paid_back %}
       <div class="shared">
-        <p><b>Paid back</b></p>
+        <p><b>Te han devuelto</b></p>
         <ul>
           {% for r in t.paid_back %}
           <li>
-            <span>{{ r.description or "(no description)" }}, {{ r.booking_date | full_date }}, {{ r.cents | signed_money }}</span>
+            <span>{{ r.description or "(sin descripción)" }}, {{ r.booking_date | full_date }}, {{ r.cents | signed_money }}</span>
             {{ unlink(r.id, t.id, r.description, fields) }}
           </li>
           {% endfor %}
         </ul>
         {% for r in t.paid_back if r.booking_date[:7] != t.booking_date[:7] %}
-        <p>{{ r.description or "(no description)" }} counts in {{ r.booking_date | month_name }}, the month of its bank date.</p>
+        <p>{{ r.description or "(sin descripción)" }} cuenta en {{ r.booking_date | month_name }}, el mes de su fecha en el banco.</p>
         {% endfor %}
       </div>
       {% endif %}
       <dl class="facts">
-        {% if t.payment_text and t.payment_text != t.description %}<div><dt>Bank's text</dt><dd>{{ t.payment_text }}</dd></div>{% endif %}
-        <div><dt>Account</dt><dd>{{ t.account_name }}</dd></div>
+        {% if t.payment_text and t.payment_text != t.description %}<div><dt>Texto del banco</dt><dd>{{ t.payment_text }}</dd></div>{% endif %}
+        <div><dt>Cuenta</dt><dd>{{ t.account_name }}</dd></div>
       </dl>
     </div>
   </details>

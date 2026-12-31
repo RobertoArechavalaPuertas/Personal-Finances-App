@@ -1,43 +1,43 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Connect a bank{% endblock %}
+{% block title %}Conectar un banco{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<a class="back-link" href="/bank">Back to Bank</a>
-<h1>Connect a bank</h1>
+<a class="back-link" href="/bank">Volver a Banco</a>
+<h1>Conectar un banco</h1>
 <ol class="steps">
-  <li{% if not address %} aria-current="step"{% else %} class="past"{% endif %}><span>Choose</span></li>
-  <li{% if address %} aria-current="step"{% endif %}><span>Give permission</span></li>
-  <li><span>Bring payments</span></li>
+  <li{% if not address %} aria-current="step"{% else %} class="past"{% endif %}><span>Elegir</span></li>
+  <li{% if address %} aria-current="step"{% endif %}><span>Dar permiso</span></li>
+  <li><span>Traer movimientos</span></li>
 </ol>
 {% if address %}
 <section class="card box">
-  <h2>Give permission to {{ bank }}</h2>
-  <p>You will give permission on the bank's side. This app can only read payments and the balance, and never sees your password.</p>
-  <p><a class="button" href="{{ address }}">Continue to {{ bank }}</a></p>
+  <h2>Da permiso en {{ bank }}</h2>
+  <p>El permiso lo darás en la página del banco. Esta app solo puede leer los movimientos y el saldo, y nunca ve tu contraseña.</p>
+  <p><a class="button" href="{{ address }}">Ir a {{ bank }}</a></p>
 </section>
 <form class="card box" method="post" action="/bank/finish">
-  <h2>Did the last page not open?</h2>
-  <label for="address">If your browser can't open the last page, copy its full address and paste it here</label>
+  <h2>¿No se ha abierto la última página?</h2>
+  <label for="address">Si tu navegador no puede abrir la última página, copia su dirección completa y pégala aquí</label>
   <input id="address" type="text" name="address" required autocomplete="off" aria-describedby="address-hint">
-  <p class="hint" id="address-hint">It has a code that opens your account: don't share it. To keep this page at hand, open the bank in another tab.</p>
-  <button class="secondary">Finish</button>
+  <p class="hint" id="address-hint">Lleva un código que da acceso a tu cuenta: no la compartas. Para tener esta página a mano, abre el banco en otra pestaña.</p>
+  <button class="secondary">Terminar</button>
 </form>
 {% else %}
 {% if file_payments %}{% include "_file_payments.html" %}{% endif %}
 <form class="card box" method="post" action="/bank/connect">
-  <h2>Which bank do you use?</h2>
+  <h2>¿Qué banco usas?</h2>
   {% if file_payments %}<input type="hidden" name="anyway" value="yes">{% endif %}
-  <label for="bank">Bank</label>
+  <label for="bank">Banco</label>
   <select id="bank" name="bank" required>
     {% for name in banks %}<option>{{ name }}</option>{% endfor %}
   </select>
-  {% if file_payments %}<button class="secondary">Connect anyway</button>{% else %}<button>Continue</button>{% endif %}
+  {% if file_payments %}<button class="secondary">Conectar de todos modos</button>{% else %}<button>Continuar</button>{% endif %}
 </form>
 <ul class="promises">
-  <li>{{ icon("shield") }}It only asks to read payments and the balance. It can't move money.</li>
-  <li>{{ icon("bank") }}You sign in on your bank's side, never here.</li>
-  <li>{{ icon("check") }}You can disconnect it whenever you want.</li>
+  <li>{{ icon("shield") }}Solo pide leer los movimientos y el saldo. No puede mover dinero.</li>
+  <li>{{ icon("bank") }}Entras con tu clave en la página del banco, nunca aquí.</li>
+  <li>{{ icon("check") }}Puedes desconectarlo cuando quieras.</li>
 </ul>
 {% endif %}
 {% endblock %}

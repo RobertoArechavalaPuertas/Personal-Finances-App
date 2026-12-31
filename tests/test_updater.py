@@ -116,7 +116,7 @@ def test_an_unexpected_error_does_not_end_the_thread(path, api, monkeypatch):
     assert len(calls) == 3
 
 
-@pytest.mark.parametrize("days, text", [(-1, "has ended"), (3, "ends on"), (30, None)])
+@pytest.mark.parametrize("days, text", [(-1, "ha caducado"), (3, "caduca el"), (30, None)])
 def test_access_that_ends_is_announced(path, days, text):
     conn = db.connect(path)
     conn.execute("UPDATE bank_connections SET valid_until = ?", ((datetime.now(UTC) + timedelta(days=days)).isoformat(),))

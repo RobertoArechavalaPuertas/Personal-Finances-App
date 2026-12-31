@@ -2,9 +2,9 @@
 <div class="message error" role="alert">
   {% from "_icons.html" import icon %}{{ icon("alert") }}
   <div>
-  <p><strong>{{ file_payments.count }} {{ "payment here comes" if file_payments.count == 1 else "payments here come" }} from a
-  file or the sample</strong> ({{ file_payments.accounts | join(", ") }}). If the bank sends the same payments, they will count twice.</p>
-  <p>It is better to start with a new, empty database: stop the app and follow "Start with an empty database" in
-  the README. Nothing is deleted, and what you have now stays in its file.</p>
+  <p><strong>{{ file_payments.count }} {{ "movimiento de aquí viene" if file_payments.count == 1 else "movimientos de aquí vienen" }} de un
+  archivo o del ejemplo</strong> ({{ file_payments.accounts | join(", ") }}). Si el banco envía los mismos movimientos, contarán dos veces.</p>
+  <p>Es mejor empezar con una base de datos nueva y vacía: cierra la app y sigue «Empezar con una base de datos vacía» en
+  el README. No se borra nada, y lo que tienes ahora se queda en su archivo.</p>
   </div>
 </div>

@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from finances import balances as bank_balances, inbox
+from finances.dates import full_date
 from finances.enable_banking import (
     PERIOD_NOT_AVAILABLE, SESSION_ENDED, Bank, EnableBanking, EnableBankingError,
 )
@@ -43,11 +44,12 @@ class Connection:
     def problem(self) -> str | None:
         """What the user should do something about."""
         if self.expired:
-            return f"Access to {self.bank} has ended. Connect it again."
+            return f"El acceso a {self.bank} ha caducado. Vuelve a conectarlo."
         if self.error:
-            return f"{self.bank} could not be updated. {self.error}"
+            return f"No se ha podido actualizar {self.bank}. {self.error}"
         if self.valid_until <= datetime.now(UTC) + WARN_BEFORE_ACCESS_ENDS:
-            return f"Access to {self.bank} ends on {self.valid_until.date()}. Connect it again to renew it."
+            ends = full_date(self.valid_until.date().isoformat())
+            return f"El acceso a {self.bank} caduca el {ends}. Vuelve a conectarlo para renovarlo."
         return None
 
 
@@ -82,7 +84,7 @@ def names(client: EnableBanking) -> list[str]:
 
 def _allowed(client: EnableBanking, environment: str) -> list[Bank]:
     if environment not in ("SANDBOX", "PRODUCTION"):
-        raise EnableBankingError(f"Unknown Enable Banking environment: {environment!r}.")
+        raise EnableBankingError(f"Entorno de Enable Banking desconocido: {environment!r}.")
     return [b for b in client.banks() if environment == "SANDBOX" or b.name in REAL_BANKS]
 
 
@@ -95,18 +97,20 @@ def start(
     """
     environment, addresses = client.application()
     if environment != "SANDBOX" and not allow_real:
-        raise EnableBankingError("A real bank can't be used with --phone, because it is not encrypted. See the README.")
+        raise EnableBankingError(
+            "Con --phone no se puede usar un banco real, porque la conexión no va cifrada. Mira el README."
+        )
     _check_no_mix(conn, environment)
     ours = [a for a in addresses if isinstance(a, str) and urlsplit(a).path == CALLBACK_PATH]
     return_address = next((a for a in ours if urlsplit(a).netloc == host), ours[0] if ours else None)
     if return_address is None:
         raise EnableBankingError(
-            f"Add http://localhost:8000{CALLBACK_PATH} to the redirect URLs of your"
-            " Enable Banking application."
+            f"Añade http://localhost:8000{CALLBACK_PATH} a las direcciones de vuelta (redirect URLs)"
+            " de tu aplicación de Enable Banking."
         )
     bank = next((b for b in _allowed(client, environment) if b.name == bank_name), None)
     if bank is None:
-        raise EnableBankingError(f"{bank_name!r} is not available.")
+        raise EnableBankingError(f"{bank_name!r} no está disponible.")
 
     now = datetime.now(UTC)
     # A minute less than allowed, in case this computer's clock is ahead.
@@ -133,8 +137,8 @@ def _check_no_mix(conn: sqlite3.Connection, environment: str) -> None:
     has_payments = conn.execute("SELECT EXISTS (SELECT 1 FROM transactions)").fetchone()[0]
     if used - {environment} or (environment == "PRODUCTION" and not used and has_payments):
         raise EnableBankingError(
-            "This database has other data, and real and fake payments must not mix."
-            ' Follow "Start with an empty database" in the README. Nothing was changed.'
+            "Esta base de datos tiene otros datos, y no se deben mezclar movimientos reales y ficticios."
+            " Sigue «Empezar con una base de datos vacía» en el README. No se ha cambiado nada."
         )
 
 
@@ -151,7 +155,7 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
             (state, oldest),
         ).fetchone()
     if started is None:
-        raise EnableBankingError("This connection was already used, or took too long. Start again.")
+        raise EnableBankingError("Esta conexión ya se ha usado o ha tardado demasiado. Empieza de nuevo.")
     _check_no_mix(conn, started["environment"])
     session = client.open_session(code)
     before = conn.execute(
@@ -174,8 +178,8 @@ def finish(conn: sqlite3.Connection, client: EnableBanking, code: str, state: st
         _close(client, before["session_id"])
     except EnableBankingError as error:
         return (
-            f"{started['bank']} is connected, but the access you gave before could not be closed. {error}"
-            f" It ends by itself on {before['valid_until'][:10]}."
+            f"{started['bank']} está conectado, pero no se ha podido cerrar el acceso que diste antes. {error}"
+            f" Caduca solo el {full_date(before['valid_until'][:10])}."
         )
     return None
 
@@ -276,7 +280,7 @@ def _update_balance(conn: sqlite3.Connection, client: EnableBanking, row: sqlite
     except EnableBankingError as error:
         return str(error)
     if found is None:
-        return "The bank gave no balance that the app can use."
+        return "El banco no ha dado ningún saldo que la app pueda usar."
     with conn:
         conn.execute(
             "UPDATE bank_accounts SET balance_cents = ?, balance_is_available = ?, balance_read_at = ?"

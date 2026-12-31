@@ -61,6 +61,6 @@ class Updater:
                 try:
                     job()
                 except Exception:  # whatever happens, try again later
-                    log.exception("An automatic task failed")
+                    log.exception("Ha fallado una tarea automática")
             if self.stopped.wait(self._every_seconds):
                 return

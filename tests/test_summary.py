@@ -20,8 +20,8 @@ def test_month_totals(conn):
     ])
     month = month_summary(conn, "2026-01")
     assert (month.income, month.expenses, month.balance) == (200000, 8500, 191500)
-    assert month.income_by_category == [("Salary", 200000)]
-    assert month.expenses_by_category == [("Food", 7500), ("Uncategorized", 1000)]
+    assert month.income_by_category == [("Nómina", 200000)]
+    assert month.expenses_by_category == [("Comida", 7500), ("Sin categoría", 1000)]
     assert len(month.transactions) == 5
     assert month.transactions[0].booking_date == "2026-01-31"
 
@@ -33,7 +33,7 @@ def test_refund_lowers_its_category_instead_of_counting_as_income(conn):
     ])
     month = month_summary(conn, "2026-01")
     assert (month.income, month.expenses) == (0, 3000)
-    assert month.expenses_by_category == [("Shopping", 3000)]
+    assert month.expenses_by_category == [("Compras", 3000)]
 
 
 def test_uncategorized_money_in_is_income(conn):
@@ -47,9 +47,9 @@ def test_uncategorized_money_in_is_income(conn):
 
 def test_correction_changes_past_months_too(conn):
     store(conn, [txn("2025-11-02", 700, "DBIT", "SOL 1"), txn("2026-01-02", 300, "DBIT", "SOL 2")])
-    leisure = next(c.id for c in categories.all_categories(conn) if c.name == "Leisure")
+    leisure = next(c.id for c in categories.all_categories(conn) if c.name == "Ocio")
     categories.assign(conn, 2, leisure, whole_merchant=True)
-    assert month_summary(conn, "2025-11").expenses_by_category == [("Leisure", 700)]
+    assert month_summary(conn, "2025-11").expenses_by_category == [("Ocio", 700)]
 
 
 def test_empty_month(conn):

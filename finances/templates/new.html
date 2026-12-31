@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% from "_parts.html" import empty %}
 {% from "_transaction.html" import transactions_by_day %}
-{% block title %}New payments{% endblock %}
+{% block title %}Movimientos nuevos{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<a class="back-link" href="/dashboard">Back to the dashboard</a>
-<h1>New payments</h1>
+<a class="back-link" href="/dashboard">Volver al resumen</a>
+<h1>Movimientos nuevos</h1>
 {% if transactions %}
 {% set suggested = transactions | rejectattr("category.kind", "equalto", uncategorized) | list %}
-<p class="lead">{{ transactions | length }} to look at. {{ "Open one to change the category the app suggests." if suggested else "The app has no suggestion: open each one to choose its category." }}</p>
+<p class="lead">{{ transactions | length }} por mirar. {{ "Abre uno para cambiar la categoría que sugiere la app." if suggested else "La app no tiene ninguna sugerencia: abre cada uno para elegir su categoría." }}</p>
 {{ transactions_by_day(transactions, categories, {"back": "new"}, with_year=true) }}
 {% if suggested %}
 <form class="card confirm" method="post" action="/new/confirm">
   <div>
-    <h2>All good?</h2>
-    <p class="hint">Payments in Uncategorized stay here until you choose.</p>
+    <h2>¿Todo bien?</h2>
+    <p class="hint">Los que están sin categoría se quedan aquí hasta que elijas una.</p>
   </div>
   <input type="hidden" name="up_to" value="{{ transactions | map(attribute="id") | max }}">
-  <button>Accept the suggestions</button>
+  <button>Aceptar las sugerencias</button>
 </form>
 {% endif %}
 {% else %}
-{% call empty("check", "Nothing new to classify.") %}<p>New payments from your bank will appear here with a suggested category.</p>{% endcall %}
+{% call empty("check", "No hay nada nuevo por clasificar.") %}<p>Los movimientos nuevos de tu banco aparecerán aquí con una categoría sugerida.</p>{% endcall %}
 {% endif %}
 {% endblock %}

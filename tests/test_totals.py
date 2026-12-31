@@ -68,7 +68,7 @@ def test_refund_is_set_off_in_its_category(conn):
     month = summary(conn)
     assert cards(month) == (0, 3000, -3000)
     assert (month.money_in, month.money_out) == (2000, 5000)
-    assert month.set_off_by_category == [("Shopping", 2000)]
+    assert month.set_off_by_category == [("Compras", 2000)]
 
 
 def test_refund_without_a_purchase_that_month(conn):
@@ -88,8 +88,8 @@ def test_transfer_with_and_without_the_word(conn):
     assert cards(month) == (9000, 9000, 0)
     assert (month.money_in, month.money_out) == (34000, 34000)
     assert (month.not_counted_in, month.not_counted_out) == (25000, 25000)
-    move(conn, "MOVIMIENTO INTERNO", "Transfers")
-    move(conn, "ABONO INTERNO", "Transfers")
+    move(conn, "MOVIMIENTO INTERNO", "Traspasos")
+    move(conn, "ABONO INTERNO", "Traspasos")
     month = summary(conn)
     assert cards(month) == (0, 0, 0)
     assert (month.not_counted_in, month.not_counted_out) == (34000, 34000)
@@ -101,37 +101,37 @@ def test_bizum_received_and_sent(conn):
     assert cards(month) == (0, 0, 0)  # they wait for the user
     assert (month.waiting_in, month.waiting_out) == (1500, 700)
     # Ana pays her half of a dinner: moved to Eating out, it lowers that expense.
-    move(conn, "BIZUM DE ANA", "Eating out")
+    move(conn, "BIZUM DE ANA", "Comer fuera")
     assert cards(summary(conn)) == (0, -1500, 1500)
-    move(conn, "BIZUM A LUIS", "Leisure")
+    move(conn, "BIZUM A LUIS", "Ocio")
     assert cards(summary(conn)) == (0, -800, 800)
 
 
 def test_salary_in_an_expense_category(conn):
     store(conn, [txn("2026-01-01", 200000, IN, "NOMINA ACME"), txn("2026-01-02", 5000, OUT, "MERCADONA")])
-    move(conn, "NOMINA ACME", "Food")
+    move(conn, "NOMINA ACME", "Comida")
     month = summary(conn)
     assert cards(month) == (0, -195000, 195000)
-    assert month.set_off_by_category == [("Food", 200000)]
+    assert month.set_off_by_category == [("Comida", 200000)]
 
 
 def test_purchase_in_an_income_category(conn):
     store(conn, [txn("2026-01-01", 200000, IN, "NOMINA ACME"), txn("2026-01-02", 5000, OUT, "MERCADONA")])
-    move(conn, "MERCADONA", "Salary")
+    move(conn, "MERCADONA", "Nómina")
     month = summary(conn)
     assert cards(month) == (195000, 0, 195000)
-    assert month.set_off_by_category == [("Salary", 5000)]
+    assert month.set_off_by_category == [("Nómina", 5000)]
 
 
 def test_changing_how_a_category_counts(conn):
     store(conn, [txn("2026-01-02", 700, IN, "MERCADONA"), txn("2026-01-03", 200, OUT, "MERCADONA")])
-    food = ids(conn)["Food"]
+    food = ids(conn)["Comida"]
     for kind, expected, set_off, not_counted in (
-        ("expense", (0, -500, 500), [("Food", 700)], (0, 0)),
-        ("income", (500, 0, 500), [("Food", 200)], (0, 0)),
+        ("expense", (0, -500, 500), [("Comida", 700)], (0, 0)),
+        ("income", (500, 0, 500), [("Comida", 200)], (0, 0)),
         ("ignored", (0, 0, 0), [], (700, 200)),
     ):
-        categories.update(conn, food, "Food", kind)
+        categories.update(conn, food, "Comida", kind)
         month = summary(conn)
         assert cards(month) == expected
         assert month.set_off_by_category == set_off
@@ -170,13 +170,13 @@ def test_a_whole_month_of_the_sample(conn):
         assert (month.money_in, month.money_out) == (218495, 151267)
         assert (month.not_counted_in, month.not_counted_out) == (0, 25000)
         assert (month.waiting_in, month.waiting_out) == (1500, 0)
-        assert month.set_off_by_category == [("Shopping", 1995)]
+        assert month.set_off_by_category == [("Compras", 1995)]
 
 
 # Payment texts, and the category their built-in rule must lead to, written out by hand.
 TEXTS = {
-    "MERCADONA": "Food", "RESTAURANTE SOL": "Eating out", "ALQUILER": "Home", "IBERDROLA": "Bills",
-    "ZARA": "Shopping", "NOMINA ACME": "Salary", "TRASPASO": "Transfers",
+    "MERCADONA": "Comida", "RESTAURANTE SOL": "Comer fuera", "ALQUILER": "Casa", "IBERDROLA": "Facturas",
+    "ZARA": "Compras", "NOMINA ACME": "Nómina", "TRASPASO": "Traspasos",
     "TIENDA RARA": None, "BIZUM ANA": None, "TALLER SOL": None,
 }
 
@@ -233,7 +233,7 @@ def test_many_random_payments_add_up_and_match_plain_sql(conn, seed):
         categories.assign(conn, row_id, chance.choice(every_id), whole_merchant=False)
     for description in ("TIENDA RARA", "MERCADONA"):
         move(conn, description, chance.choice(list(ids(conn))), whole_merchant=True)
-    categories.update(conn, ids(conn)["Bills"], "Bills", chance.choice(("expense", "income", "savings", "ignored")))
+    categories.update(conn, ids(conn)["Facturas"], "Facturas", chance.choice(("expense", "income", "savings", "ignored")))
 
     # And some of the money in pays back an expense, of any month.
     money_in, money_out = (

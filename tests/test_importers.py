@@ -42,16 +42,16 @@ def test_csv_accepts_excel_byte_order_mark():
 @pytest.mark.parametrize(
     "row, problem",
     [
-        ("2026-01-05,X,\"-12,30\",EUR,Main,r1", "amount"),
-        ("2026-01-05,X,nan,EUR,Main,r1", "amount"),
-        ("05/01/2026,X,-12.30,EUR,Main,r1", "date"),
+        ("2026-01-05,X,\"-12,30\",EUR,Main,r1", "importe"),
+        ("2026-01-05,X,nan,EUR,Main,r1", "importe"),
+        ("05/01/2026,X,-12.30,EUR,Main,r1", "fecha"),
         ("2026-01-05,X,-12.30,USD,Main,r1", "EUR"),
-        ("2026-01-05,X,-12.30,EUR,,r1", "account"),
-        ("2026-01-05,X", "amount"),
+        ("2026-01-05,X,-12.30,EUR,,r1", "cuenta"),
+        ("2026-01-05,X", "importe"),
     ],
 )
 def test_bad_csv_row_names_the_line_and_problem(row, problem):
-    with pytest.raises(ImportFileError, match=rf"Line 2.*{problem}"):
+    with pytest.raises(ImportFileError, match=rf"Línea 2.*{problem}"):
         parse_csv(HEADER + row + "\n")
 
 
@@ -87,9 +87,9 @@ def test_enable_banking_skips_and_counts_pending():
     "changes, problem",
     [
         ({"transaction_amount": {"currency": "DKK", "amount": "1.00"}}, "EUR"),
-        ({"transaction_amount": {"currency": "EUR", "amount": "-1.00"}}, "amount"),
+        ({"transaction_amount": {"currency": "EUR", "amount": "-1.00"}}, "importe"),
         ({"credit_debit_indicator": "???"}, "credit_debit_indicator"),
-        ({"booking_date": "05/01/2026"}, "date"),
+        ({"booking_date": "05/01/2026"}, "fecha"),
         ({"transaction_amount": None}, "transaction_amount"),
     ],
 )

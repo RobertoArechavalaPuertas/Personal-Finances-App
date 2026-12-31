@@ -1,11 +1,11 @@
-# Personal-Finances-App
+# Finanzas personales
 
-A personal app to see my income and expenses from my phone, sorted into categories.
-It can use sample data, a sandbox, or a real Kutxabank account.
+Una app personal para ver mis ingresos y gastos desde el móvil, ordenados por categorías.
+Puede usar datos de ejemplo, un banco simulado o una cuenta real de Kutxabank.
 
-## Start
+## Empezar
 
-Needs Python 3.11 or newer.
+Necesita Python 3.11 o posterior.
 
 ```bash
 python3 -m venv .venv
@@ -13,111 +13,113 @@ python3 -m venv .venv
 .venv/bin/python -m finances
 ```
 
-On Windows, use `.venv\Scripts\` instead of `.venv/bin/`.
+En Windows, usa `.venv\Scripts\` en lugar de `.venv/bin/`.
 
-Open http://localhost:8000, go to **Load data** and press **Load sample data**. Then open **Dashboard**.
+Abre http://localhost:8000, ve a **Cargar** y pulsa **Cargar datos de ejemplo**. Después abre **Resumen**.
 
-To try it from a phone on the same Wi-Fi with fake data, start it with `--phone`. It prints the address and a password.
-For real data, see [Use it from your phone](#use-it-from-your-phone).
+Para probarla con datos ficticios desde un móvil en la misma wifi, iníciala con `--phone`. Muestra la dirección y una contraseña.
+Para datos reales, mira [Usarla desde el móvil](#usarla-desde-el-móvil).
 
-## Load a file
+## Cargar un archivo
 
-- **CSV** with the columns `date,description,amount,currency,account,reference`.
-  Dates look like `2026-01-31`; amounts like `-12.30`, negative when you paid. `reference` can be empty.
-  To see an example, run `.venv/bin/python -m finances.sample`.
-- **JSON** in the format of
-  [Enable Banking's sample data](https://enablebanking.com/docs/api/sandbox/).
+- **CSV** con las columnas `date,description,amount,currency,account,reference`.
+  Las fechas son como `2026-01-31` y los importes como `-12.30`, negativos si has pagado. `reference` puede ir vacía.
+  Para ver un ejemplo, ejecuta `.venv/bin/python -m finances.sample`.
+- **JSON** con el formato de los
+  [datos de ejemplo de Enable Banking](https://enablebanking.com/docs/api/sandbox/).
 
-Only EUR is supported. A file with any error is rejected whole.
+Solo se admiten euros. Si un archivo tiene algún error, se rechaza entero.
 
-Once a bank is connected, CSV files and the sample can't be loaded: the same payment would count twice.
+Con un banco conectado no se pueden cargar archivos CSV ni el ejemplo: el mismo movimiento contaría dos veces.
 
-## Start with an empty database
+## Empezar con una base de datos vacía
 
-Do this before connecting a bank if you have loaded files or the sample. Stop the app and start it with another file:
+Hazlo antes de conectar un banco si has cargado archivos o el ejemplo. Cierra la app e iníciala con otro archivo:
 
 ```bash
 FINANCES_DB=data/bank.db .venv/bin/python -m finances
 ```
 
-Use the same command from then on. Your previous data stays in `data/finances.db`, and starting without `FINANCES_DB`
-opens it again.
+Desde entonces, usa siempre ese comando. Tus datos anteriores se quedan en `data/finances.db`, y vuelven a abrirse si la
+inicias sin `FINANCES_DB`.
 
-## Try it with a simulated bank
+## Probarla con un banco simulado
 
-Do this before connecting your real one.
+Hazlo antes de conectar el tuyo.
 
-1. Sign up at [enablebanking.com](https://enablebanking.com/sign-in/) and open
+1. Regístrate en [enablebanking.com](https://enablebanking.com/sign-in/) y abre
    [API applications](https://enablebanking.com/cp/applications).
-2. Add an application. Keep **Sandbox** and the option to generate the key in the browser. As redirect URL use:
+2. Añade una aplicación. Deja **Sandbox** y la opción de generar la clave en el navegador. Como dirección de vuelta (redirect URL), usa:
    `http://localhost:8000/bank/callback`
-3. Your browser downloads the key, a file named like `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. Keep its name and
-   never share it. On a Mac, move it out of Downloads and make it readable only by you:
+3. El navegador descarga la clave, un archivo con un nombre como `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. No le cambies el
+   nombre ni la compartas nunca. En un Mac, sácala de Descargas y haz que solo tú puedas leerla:
 
    ```bash
    mkdir -p ~/.finances && mv ~/Downloads/*-*-*-*-*.pem ~/.finances/ && chmod 600 ~/.finances/*.pem
    ```
-4. In the control panel, add some payments in EUR to the
-   [Mock ASPSP](https://enablebanking.com/docs/api/sandbox/), the simulated bank.
-5. Start the app with an [empty database](#start-with-an-empty-database), open **Bank**,
-   press **Connect a bank** and choose **Mock ASPSP**.
-6. Press **Update payments**. This first time brings the history. Payments that arrive later appear in the **Dashboard** as
-   "new payments to classify": add one in the Mock ASPSP and press the button again to see it.
+4. En el panel de control, añade algunos movimientos en euros al
+   [Mock ASPSP](https://enablebanking.com/docs/api/sandbox/), el banco simulado.
+5. Inicia la app con una [base de datos vacía](#empezar-con-una-base-de-datos-vacía), abre **Banco**,
+   pulsa **Conectar un banco** y elige **Mock ASPSP**.
+6. Pulsa **Actualizar movimientos**. La primera vez trae el historial. Los que lleguen después aparecen en **Resumen** como
+   «movimientos nuevos por clasificar»: añade uno en el Mock ASPSP y vuelve a pulsar el botón para verlo.
 
-## Connect your real bank
+## Conectar tu banco real
 
-Only Kutxabank is allowed. Your payments stay on this computer.
+Solo se permite Kutxabank. Tus movimientos se quedan en este ordenador.
 
-1. Read [docs/SECURITY.md](docs/SECURITY.md), and turn on disk encryption: FileVault on a Mac.
-2. In [API applications](https://enablebanking.com/cp/applications), add an application and choose **Production**. Use the same
-   redirect URL as before. If it must start with `https`, set up [your phone](#use-it-from-your-phone) first and use
-   `https://<name that --private prints>/bank/callback`.
-3. It asks for a description, a contact email and links to a privacy policy and terms of service. Enable Banking says it
-   [doesn't check them](https://enablebanking.com/docs/faq/) for an application activated by linking your own accounts.
-4. Press **Activate by linking accounts** and link each account you want to see.
-5. Keep the new key apart from the sandbox one. Replace the name with the one of your file:
+1. Lee [docs/SECURITY.md](docs/SECURITY.md) y activa el cifrado del disco: FileVault en un Mac.
+2. En [API applications](https://enablebanking.com/cp/applications), añade una aplicación y elige **Production**. Usa la misma
+   dirección de vuelta que antes. Si tiene que empezar por `https`, prepara primero [el móvil](#usarla-desde-el-móvil) y usa
+   `https://<nombre que muestra --private>/bank/callback`.
+3. Pide una descripción, un correo de contacto y enlaces a una política de privacidad y unas condiciones de uso. Enable Banking dice que
+   [no los comprueba](https://enablebanking.com/docs/faq/) si la aplicación se activa enlazando tus propias cuentas.
+4. Pulsa **Activate by linking accounts** y enlaza cada cuenta que quieras ver.
+5. Guarda la clave nueva separada de la del banco simulado. Cambia el nombre por el de tu archivo:
 
    ```bash
    mkdir -p ~/.finances/real && mv ~/Downloads/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem ~/.finances/real/ && chmod 600 ~/.finances/real/*.pem
    ```
-6. Start the app with that key and a new database, and always use this command from then on:
+6. Inicia la app con esa clave y una base de datos nueva, y usa siempre este comando desde entonces:
 
    ```bash
    FINANCES_KEY="$(ls ~/.finances/real/*.pem)" FINANCES_DB=data/kutxabank.db .venv/bin/python -m finances
    ```
-7. Open **Bank**, press **Connect a bank**, choose **Kutxabank** and approve it in the Kutxabank app. Open that app yourself:
-   the browser doesn't do it. If the last page can't be opened, copy its address and paste it in the app.
-8. The history loads in the next minute, or when you press **Update payments**. Do it within the hour: later, many banks only
-   give 90 days.
+7. Abre **Banco**, pulsa **Conectar un banco**, elige **Kutxabank** y apruébalo en la app de Kutxabank. Ábrela tú:
+   el navegador no lo hace. Si la última página no se puede abrir, copia su dirección y pégala en la app.
+8. El historial se carga en el minuto siguiente, o al pulsar **Actualizar movimientos**. Hazlo en la primera hora: después, muchos bancos
+   solo dan 90 días.
 
-While the app is open it asks the bank every 6 hours. Access lasts up to 180 days; the dashboard says when to renew it.
+Mientras la app está abierta, pregunta al banco cada 6 horas. El acceso dura hasta 180 días; el resumen avisa de cuándo renovarlo.
 
-## Use it from your phone
+## Usarla desde el móvil
 
-[Tailscale](https://tailscale.com/download) connects your own devices privately, with encryption.
+[Tailscale](https://tailscale.com/download) conecta tus dispositivos entre sí de forma privada y cifrada.
 
-1. Install it on this computer and on the phone, and sign in with the same account on both.
-2. Start the app as always, adding `--private`. It prints the address for the phone.
-3. The first time, with the app open, run this in another terminal. If it asks you to turn on HTTPS, follow its link:
+1. Instálalo en este ordenador y en el móvil, e inicia sesión con la misma cuenta en los dos.
+2. Inicia la app como siempre, añadiendo `--private`. Muestra la dirección para el móvil.
+3. La primera vez, con la app abierta, ejecuta esto en otra terminal. Si te pide activar HTTPS, sigue su enlace:
 
    ```bash
    tailscale serve --bg 8000
    ```
 
-Never use `tailscale funnel`: it opens an address to the internet. The app refuses those visits.
+No uses nunca `tailscale funnel`: abre una dirección a internet. La app rechaza esas visitas.
 
-## Go back to a backup
+## Volver a una copia
 
-The app keeps a copy a day of the last 14 days it was used, in a `backups` folder next to
-the database, and one named `before-update` each time a new version changes its tables. Stop the app, keep the current file under another
-name and copy the backup in its place. For example:
+La app guarda una copia al día de los últimos 14 días que se usó, en una carpeta `backups` junto a la base de datos.
+Guarda otra, `before-update`, cada vez que una versión nueva cambia sus tablas, y otra, `before-start-again`, cuando pulsas
+**Empezar de cero**. Cierra la app, guarda el archivo actual con otro nombre y pon la copia en su lugar. Por ejemplo:
 
 ```bash
 mv data/kutxabank.db data/kutxabank-before.db && cp data/backups/kutxabank-2027-01-15.db data/kutxabank.db
 ```
 
-## More
+## Más
 
-- [docs/PRODUCT.md](docs/PRODUCT.md): what the app does and why
-- [docs/SECURITY.md](docs/SECURITY.md): rules for data and keys
-- [Design](docs/superpowers/specs/2026-12-27-first-version-design.md): decisions behind this version
+Estos documentos son para el desarrollo y están en inglés:
+
+- [docs/PRODUCT.md](docs/PRODUCT.md): qué hace la app y por qué
+- [docs/SECURITY.md](docs/SECURITY.md): normas para los datos y las claves
+- [Diseño](docs/superpowers/specs/2026-12-27-first-version-design.md): decisiones de la primera versión

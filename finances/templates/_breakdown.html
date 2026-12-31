@@ -1,29 +1,29 @@
 {# From what the bank shows to the cards. Each column is read from top to bottom. #}
 <details class="breakdown card">
-  <summary><span>How this is calculated</span>{{ chevron() }}</summary>
+  <summary><span>Cómo se calcula</span>{{ chevron() }}</summary>
   <table>
-    <thead><tr><td></td><th scope="col">Money in</th><th scope="col">Money out</th></tr></thead>
+    <thead><tr><td></td><th scope="col">Entra</th><th scope="col">Sale</th></tr></thead>
     <tbody>
-      <tr><th scope="row">All payments</th><td>{{ summary.money_in | money }}</td><td>{{ summary.money_out | money }}</td></tr>
-      <tr><th scope="row">Not counted, such as transfers</th><td>{{ -summary.not_counted_in | money }}</td><td>{{ -summary.not_counted_out | money }}</td></tr>
+      <tr><th scope="row">Todos los movimientos</th><td>{{ summary.money_in | money }}</td><td>{{ summary.money_out | money }}</td></tr>
+      <tr><th scope="row">No cuenta, como los traspasos</th><td>{{ -summary.not_counted_in | money }}</td><td>{{ -summary.not_counted_out | money }}</td></tr>
       {% if summary.savings_in or summary.savings_out %}
-      <tr><th scope="row">Savings</th><td>{{ -summary.savings_in | money }}</td><td>{{ -summary.savings_out | money }}</td></tr>
+      <tr><th scope="row">Ahorro</th><td>{{ -summary.savings_in | money }}</td><td>{{ -summary.savings_out | money }}</td></tr>
       {% endif %}
       {% if summary.waiting_in or summary.waiting_out %}
-      <tr><th scope="row">Bizums to review</th><td>{{ -summary.waiting_in | money }}</td><td>{{ -summary.waiting_out | money }}</td></tr>
+      <tr><th scope="row">Bizums por revisar</th><td>{{ -summary.waiting_in | money }}</td><td>{{ -summary.waiting_out | money }}</td></tr>
       {% endif %}
       {% for name, cents in summary.set_off_by_category %}
-      <tr><th scope="row">Offset within {{ name }}</th><td>{{ -cents | money }}</td><td>{{ -cents | money }}</td></tr>
+      <tr><th scope="row">Compensado en {{ name }}</th><td>{{ -cents | money }}</td><td>{{ -cents | money }}</td></tr>
       {% endfor %}
     </tbody>
     <tbody class="result">
-      <tr><td></td><th scope="col">Income</th><th scope="col">Expenses</th></tr>
-      <tr><th scope="row">Result</th><td>{{ summary.income | money }}</td><td>{{ summary.expenses | money }}</td></tr>
-      <tr><th scope="row">Balance: Income − Expenses{{ " − Savings" if summary.savings_in or summary.savings_out }}</th><td colspan="2">{{ summary.balance | money }}</td></tr>
+      <tr><td></td><th scope="col">Ingresos</th><th scope="col">Gastos</th></tr>
+      <tr><th scope="row">Resultado</th><td>{{ summary.income | money }}</td><td>{{ summary.expenses | money }}</td></tr>
+      <tr><th scope="row">Balance: ingresos − gastos{{ " − ahorro" if summary.savings_in or summary.savings_out }}</th><td colspan="2">{{ summary.balance | money }}</td></tr>
     </tbody>
   </table>
   {% if summary.set_off_by_category %}
-  <p>Offset: money in that lowers an expense, such as a refund, or money out that lowers an income.</p>
+  <p>Compensado: dinero que entra y rebaja un gasto, como una devolución, o que sale y rebaja un ingreso.</p>
   {% endif %}
-  <p>Balance is the result of the month, not the money in your account.</p>
+  <p>El balance es el resultado del mes, no el dinero que tienes en la cuenta.</p>
 </details>

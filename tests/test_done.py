@@ -25,14 +25,14 @@ def said(page):
 
 
 @pytest.mark.parametrize("address, data, message", [
-    ("/assign", {"transaction_id": 1, "category_id": 1, "applies_to": "payment"}, "Category saved."),
-    ("/assign", {"transaction_id": 1, "category_id": 1, "applies_to": "merchant"}, "Category saved for this merchant."),
-    ("/pays-back/2", {"expense_id": 1}, "Linked. It now lowers that expense."),
-    ("/pays-back/2/undo", {"transaction_id": 2}, "Unlinked."),
-    ("/new/confirm", {"up_to": 2}, "Suggestions accepted."),
-    ("/categories", {"name": "Regalos", "kind": "expense"}, "Category added."),
-    ("/categories/1", {"name": "Regalos", "kind": "expense"}, "Category saved."),
-    ("/categories/1/delete", {"move_to": 2}, "Category deleted."),
+    ("/assign", {"transaction_id": 1, "category_id": 1, "applies_to": "payment"}, "Categoría guardada."),
+    ("/assign", {"transaction_id": 1, "category_id": 1, "applies_to": "merchant"}, "Categoría guardada para este comercio."),
+    ("/pays-back/2", {"expense_id": 1}, "Enlazado. Ahora se descuenta de ese gasto."),
+    ("/pays-back/2/undo", {"transaction_id": 2}, "Desenlazado."),
+    ("/new/confirm", {"up_to": 2}, "Sugerencias aceptadas."),
+    ("/categories", {"name": "Regalos", "kind": "expense"}, "Categoría añadida."),
+    ("/categories/1", {"name": "Regalos", "kind": "expense"}, "Categoría guardada."),
+    ("/categories/1/delete", {"move_to": 2}, "Categoría eliminada."),
 ])
 def test_a_change_is_said_once(client, address, data, message):
     page = client.post(address, data=data)
@@ -52,7 +52,7 @@ def test_a_mistake_says_nothing_was_done(client):
 def test_a_style_does_not_use_up_the_message(client):
     client.post("/categories", data={"name": "Regalos", "kind": "expense"}, follow_redirects=False)
     client.get("/static/style.css")
-    assert said(client.get("/dashboard").text) == ["Category added."]
+    assert said(client.get("/dashboard").text) == ["Categoría añadida."]
 
 
 def test_adding_from_edit_categories_goes_back_there(client):
@@ -60,13 +60,13 @@ def test_adding_from_edit_categories_goes_back_there(client):
     sent = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', form))
     response = client.post("/categories", data=sent | {"name": "Regalos", "kind": "expense"}, follow_redirects=False)
     assert response.headers["location"] == "/categories?month=2026-01"
-    page = client.post("/categories", data=sent | {"name": "food", "kind": "expense"}).text
+    page = client.post("/categories", data=sent | {"name": "comida", "kind": "expense"}).text
     assert '<input type="hidden" name="back" value="categories">' in page
-    assert 'href="/categories?month=2026-01">Cancel</a>' in page
+    assert 'href="/categories?month=2026-01">Cancelar</a>' in page
 
 
 def test_deleting_a_category_asks_first(client):
     page = client.get("/categories").text
-    assert re.search(r'<button type="button"[^>]*popovertarget="delete-1">Delete</button>', page)
+    assert re.search(r'<button type="button"[^>]*popovertarget="delete-1">Eliminar</button>', page)
     window = re.search(r'<div class="window" id="delete-1" popover.*?</form>', page, re.S)[0]
     assert 'action="/categories/1/delete"' in window and 'name="move_to"' in window

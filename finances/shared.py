@@ -25,7 +25,7 @@ def refund(conn: sqlite3.Connection, transaction_id: int) -> MonthTransaction:
     """A payment that can pay back an expense: only money that came in."""
     found = read_transactions(conn, "id = ? AND direction = 'CRDT'", (transaction_id,))
     if not found:
-        raise SharedError("Only money that came in can pay back an expense.")
+        raise SharedError("Solo se puede enlazar con un gasto el dinero que entra.")
     return found[0]
 
 
@@ -83,11 +83,11 @@ def link(conn: sqlite3.Connection, refund_id: int, expense_id: int) -> None:
         paid = refund(conn, refund_id)
         found = read_transactions(conn, "id = ? AND direction = 'DBIT'", (expense_id,))
         if not found:
-            raise SharedError("Choose a payment that went out.")
+            raise SharedError("Elige un movimiento de dinero que sale.")
         left = left_for(found[0], refund_id)
         if paid.signed_cents > left:
             raise SharedError(
-                f"{money(paid.signed_cents)} is more than the {money(left)} left to pay back of that expense."
+                f"{money(paid.signed_cents)} es más de lo que falta por devolver de ese gasto: {money(left)}."
             )
         conn.execute(
             "UPDATE transactions SET pays_back = ?, is_new = 0 WHERE id = ?", (expense_id, refund_id)

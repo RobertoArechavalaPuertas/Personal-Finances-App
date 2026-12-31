@@ -17,7 +17,7 @@ from finances import backup
 
 # How a category's money counts. "ignored" is for moves between accounts that are both here;
 # "savings" is for money set aside in one that isn't: it lowers the balance, but was not spent.
-KINDS = {"expense": "Expense", "income": "Income", "savings": "Savings", "ignored": "Not counted"}
+KINDS = {"expense": "Gasto", "income": "Ingreso", "savings": "Ahorro", "ignored": "No cuenta"}
 NOT_SPENT = ("savings", "ignored")
 UNCATEGORIZED = "uncategorized"  # the kind of the one built-in category
 MAX_NAME_LENGTH = 40
@@ -35,7 +35,7 @@ class Category(NamedTuple):
 
 class Rule(NamedTuple):
     words: str
-    group: str  # looked up in the rule_targets table
+    group: str  # looked up in the rule_targets table. Never shown: it is not the category's name
     # A name rule ("MERCADONA") identifies one merchant, so choosing for one shop covers all.
     # A generic rule ("FARMACIA") covers many merchants, which are chosen one by one.
     is_name: bool
@@ -198,7 +198,7 @@ def delete(conn: sqlite3.Connection, category_id: int, move_to: int) -> None:
         _editable(conn, category_id)
         _get(conn, move_to)
         if move_to == category_id:
-            raise CategoryError("Choose a different category to move the payments to.")
+            raise CategoryError("Elige otra categoría a la que pasar los movimientos.")
         for table in ("transactions", "merchant_categories"):
             conn.execute(
                 f"UPDATE {table} SET category_id = ?, choice_moved = 1 WHERE category_id = ?",
@@ -234,7 +234,7 @@ def start_again(conn: sqlite3.Connection, path: str | Path) -> None:
             backup.before(Path(path), "start-again")
         except (OSError, sqlite3.Error) as error:
             raise CategoryError(
-                f"Nothing was changed, because the app could not make a copy first. The problem was: {error}"
+                f"No se ha cambiado nada, porque antes no se ha podido hacer una copia. El problema: {error}"
             ) from error
         conn.execute("UPDATE transactions SET category_id = NULL, choice_moved = 0, pays_back = NULL")
         conn.execute("DELETE FROM merchant_categories")
@@ -255,13 +255,13 @@ def assign(
             "SELECT description, payment_text FROM transactions WHERE id = ?", (transaction_id,)
         ).fetchone()
         if row is None:
-            raise CategoryError("That payment does not exist.")
+            raise CategoryError("Ese movimiento no existe.")
         if whole_merchant:
             if is_bizum(row["description"], row["payment_text"]):
-                raise CategoryError("Each Bizum is chosen on its own: it has no merchant to remember.")
+                raise CategoryError("Cada bizum se elige por separado: no tiene un comercio que recordar.")
             merchant = merchant_of(row["description"])
             if not merchant:
-                raise CategoryError("The bank sent no text, so there is no merchant to remember.")
+                raise CategoryError("El banco no ha enviado ningún texto, así que no hay un comercio que recordar.")
             conn.execute(
                 "INSERT INTO merchant_categories (merchant, category_id) VALUES (?, ?)"
                 " ON CONFLICT (merchant) DO UPDATE SET category_id = excluded.category_id, choice_moved = 0",
@@ -284,14 +284,14 @@ def _get(conn: sqlite3.Connection, category_id: int) -> Category:
         "SELECT id, name, kind FROM categories WHERE id = ?", (category_id,)
     ).fetchone()
     if row is None:
-        raise CategoryError("That category does not exist.")
+        raise CategoryError("Esa categoría no existe.")
     return Category(*row)
 
 
 def _editable(conn: sqlite3.Connection, category_id: int) -> Category:
     category = _get(conn, category_id)
     if category.kind == UNCATEGORIZED:
-        raise CategoryError(f"{category.name} is built in and can't be changed.")
+        raise CategoryError(f"«{category.name}» viene con la app y no se puede cambiar.")
     return category
 
 
@@ -301,12 +301,12 @@ def _checked(
     """Return the tidied name, or raise if the name or kind is not valid."""
     name = " ".join(name.split())
     if not 1 <= len(name) <= MAX_NAME_LENGTH:
-        raise CategoryError(f"The name must have 1 to {MAX_NAME_LENGTH} characters.")
+        raise CategoryError(f"El nombre debe tener entre 1 y {MAX_NAME_LENGTH} caracteres.")
     if kind not in KINDS:
-        raise CategoryError("Choose how the category counts.")
+        raise CategoryError("Elige cómo cuenta la categoría.")
     for other in all_categories(conn):
         if other.id != ignore_id and _comparable(other.name) == _comparable(name):
-            raise CategoryError(f"There is already a category called {other.name}.")
+            raise CategoryError(f"Ya hay una categoría que se llama «{other.name}».")
     return name
 
 

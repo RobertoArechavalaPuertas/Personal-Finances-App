@@ -50,22 +50,22 @@ def test_the_first_load_is_history_not_news(conn, api):
 
 def test_new_payments_wait_with_a_suggestion(conn, api):
     assert bring(conn, api, shop("MERCADONA"), shop("KIOSCO", 1)) == ["MERCADONA", "KIOSCO"]
-    assert [t.category.name for t in inbox.new_payments(conn)] == ["Food", "Uncategorized"]
+    assert [t.category.name for t in inbox.new_payments(conn)] == ["Comida", "Sin categoría"]
     bank.update(conn, api.client())
     assert inbox.count(conn) == 2  # the same ones
 
 
 def test_choosing_ends_the_wait(conn, api):
     bring(conn, api, shop("KIOSCO SOL 1"), shop("KIOSCO SOL 2"), shop("LIDL"))
-    choose(conn, "LIDL", "Food", whole_merchant=False)
+    choose(conn, "LIDL", "Comida", whole_merchant=False)
     assert waiting(conn) == ["KIOSCO SOL 2", "KIOSCO SOL 1"]
-    choose(conn, "KIOSCO SOL 1", "Leisure", whole_merchant=True)
+    choose(conn, "KIOSCO SOL 1", "Ocio", whole_merchant=True)
     assert waiting(conn) == []
 
 
 def test_a_merchant_already_chosen_does_not_ask_again(conn, api):
     bring(conn, api, shop("KIOSCO 1"))
-    choose(conn, "KIOSCO 1", "Leisure", whole_merchant=True)
+    choose(conn, "KIOSCO 1", "Ocio", whole_merchant=True)
     assert bring(conn, api, shop("KIOSCO 2")) == []
 
 

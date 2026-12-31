@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from finances import bank, categories, db, inbox, shared
 from finances.categories import KINDS, UNCATEGORIZED, CategoryError
 from finances.charts import pie
+from finances.dates import day_name, full_date, moment, month_name, month_title, short_date
 from finances.enable_banking import EnableBanking, EnableBankingError, open_client
 from finances.filters import Filters, place_after, read_filters
 from finances.importers import ImportFileError, parse
@@ -45,29 +46,6 @@ SECURITY_HEADERS = {
 }
 
 
-def short_date(day: str) -> str:
-    booked = date.fromisoformat(day)
-    return f"{booked.day} {booked:%b}"
-
-
-def full_date(day: str) -> str:
-    return f"{short_date(day)} {day[:4]}"
-
-
-def moment(when: datetime) -> str:
-    """In this computer's time."""
-    day = "today" if when.date() == date.today() else short_date(when.date().isoformat())
-    return f"{day} at {when:%H:%M}"
-
-
-def day_name(day: str) -> str:
-    return f"{date.fromisoformat(day):%A} {short_date(day)}"
-
-
-def month_name(day: str) -> str:
-    return f"{date.fromisoformat(day):%B %Y}"
-
-
 def asked_filters(month: str = "", category: str = "", show: str = "") -> FilterValues:
     return month, category, show
 
@@ -84,17 +62,17 @@ Sent = Annotated[FilterValues, Depends(sent_filters)]
 
 # Said once, on the page after the change. The browser keeps only the key, for some seconds.
 DONE = {
-    "payment": "Category saved.",
-    "merchant": "Category saved for this merchant.",
-    "linked": "Linked. It now lowers that expense.",
-    "unlinked": "Unlinked.",
-    "confirmed": "Suggestions accepted.",
-    "created": "Category added.",
-    "updated": "Category saved.",
-    "deleted": "Category deleted.",
-    "started-again": "Started again. A copy of how it was is in the backups folder.",
-    "connected": "Bank connected. Now update its payments.",
-    "disconnected": "Bank disconnected.",
+    "payment": "Categoría guardada.",
+    "merchant": "Categoría guardada para este comercio.",
+    "linked": "Enlazado. Ahora se descuenta de ese gasto.",
+    "unlinked": "Desenlazado.",
+    "confirmed": "Sugerencias aceptadas.",
+    "created": "Categoría añadida.",
+    "updated": "Categoría guardada.",
+    "deleted": "Categoría eliminada.",
+    "started-again": "Has empezado de cero. En la carpeta backups hay una copia de cómo estaba todo.",
+    "connected": "Banco conectado. Ahora actualiza sus movimientos.",
+    "disconnected": "Banco desconectado.",
 }
 
 templates = Jinja2Templates(
@@ -107,6 +85,7 @@ templates.env.filters["full_date"] = full_date
 templates.env.filters["moment"] = moment
 templates.env.filters["day_name"] = day_name
 templates.env.filters["month_name"] = month_name
+templates.env.filters["month_title"] = month_title
 templates.env.filters["signed_money"] = lambda cents: f"{'+' if cents > 0 else ''}{money(cents)}"
 
 
@@ -135,6 +114,10 @@ def create_app(
         if "done" in request.cookies and response.headers.get("content-type", "").startswith("text/html"):
             response.delete_cookie("done")
         return response
+
+    @app.exception_handler(404)
+    def not_found(request: Request, error: Exception):
+        return PlainTextResponse("Esta página no existe.", 404)
 
     def connection() -> Iterator[sqlite3.Connection]:
         conn = db.connect(db_path)
@@ -182,8 +165,8 @@ def create_app(
             "menu_month": f"{filters.month:%Y-%m}",
             "summary": summary,
             "charts": [
-                ("Expenses by category", summary.expenses, pie(summary.expenses_by_category)),
-                ("Income by category", summary.income, pie(summary.income_by_category)),
+                ("Gastos por categoría", summary.expenses, pie(summary.expenses_by_category)),
+                ("Ingresos por categoría", summary.income, pie(summary.income_by_category)),
             ],
             "links": {
                 name: f"{filters.with_category(category).address}#transactions"
@@ -387,8 +370,8 @@ def create_app(
 
     def finish_connection(request: Request, conn: sqlite3.Connection, code: str, state: str, error: str):
         if not code or not state:
-            reason = f" The bank said: {error[:200]}" if error else ""
-            return bank_page(request, conn, 400, error=f"The bank was not connected.{reason}")
+            reason = f" El banco ha respondido: {error[:200]}" if error else ""
+            return bank_page(request, conn, 400, error=f"El banco no se ha conectado.{reason}")
         try:
             with open_bank_client() as client:
                 warning = bank.finish(conn, client, code, state)
@@ -443,10 +426,10 @@ def create_app(
     @app.post("/load")
     def load_file(request: Request, conn: Conn, file: UploadFile | None = None):
         if file is None or not file.filename:
-            return _load_error(request, conn, "Choose a file first.")
+            return _load_error(request, conn, "Elige primero un archivo.")
         raw = file.file.read(MAX_FILE_BYTES + 1)
         if len(raw) > MAX_FILE_BYTES:
-            return _load_error(request, conn, "The file is larger than 5 MB.")
+            return _load_error(request, conn, "El archivo ocupa más de 5 MB.")
         return _load(request, conn, file.filename, raw)
 
     @app.post("/load-sample")
@@ -526,19 +509,19 @@ def _edit_categories(
 
 def _load(request: Request, conn: sqlite3.Connection, filename: str, raw: bytes):
     if uses_a_real_bank(conn):
-        return _load_error(request, conn, "Nothing was loaded. This database is only for your real bank.")
+        return _load_error(request, conn, "No se ha cargado nada. Esta base de datos es solo para tu banco real.")
     is_from_a_bank = filename.lower().endswith(".json")
     if uses_a_bank(conn) and not is_from_a_bank:
-        return _load_error(request, conn, "Nothing was loaded. This app already uses a bank.")
+        return _load_error(request, conn, "No se ha cargado nada. Esta app ya usa un banco.")
     if is_from_a_bank and (mixed := file_payments(conn)):
         return _load_page(
-            request, conn, 400, error="Nothing was loaded. There are payments from a CSV or the sample.",
+            request, conn, 400, error="No se ha cargado nada. Hay movimientos de un CSV o del ejemplo.",
             file_payments=mixed,
         )
     try:
         parsed = parse(filename, raw)
     except ImportFileError as error:
-        return _load_error(request, conn, f"Nothing was loaded. {error}")
+        return _load_error(request, conn, f"No se ha cargado nada. {error}")
     result = store(conn, parsed.transactions)
     return _load_page(request, conn, result=result, parsed=parsed)
 
@@ -559,18 +542,18 @@ def _refusal(request: Request, password: str | None, private: PrivateAccess | No
     host = request.headers.get("host", "")
     if private is not None and is_forwarded(request.headers):
         if not private.allows(request.headers):
-            return PlainTextResponse("Only the owner's devices can open this.", 403)
+            return PlainTextResponse("Solo los dispositivos del dueño pueden abrir esto.", 403)
     elif password is None:
         if is_forwarded(request.headers) or urlsplit(f"//{host}").hostname not in ("localhost", "127.0.0.1"):
-            return PlainTextResponse("To use the app from other devices, see the README.", 400)
+            return PlainTextResponse("Para usar la app desde otros dispositivos, mira el README.", 400)
     elif not _password_is_right(request.headers.get("authorization", ""), password):
         return PlainTextResponse(
-            "Password needed.", 401, {"WWW-Authenticate": 'Basic realm="Finances", charset="UTF-8"'}
+            "Hace falta la contraseña.", 401, {"WWW-Authenticate": 'Basic realm="Finanzas", charset="UTF-8"'}
         )
     # Browsers name the sending site on every form post, so other sites can be refused.
     origin = request.headers.get("origin")
     if request.method != "GET" and origin is not None and urlsplit(origin).netloc != host:
-        return PlainTextResponse("This request came from another website.", 403)
+        return PlainTextResponse("Esta petición viene de otra página web.", 403)
     return None
 
 
