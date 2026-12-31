@@ -10,7 +10,7 @@ from finances.sync import store
 from tests.fake_enable_banking import payment
 from tests.test_totals import assert_it_adds_up
 
-MAYBE = "Maybe a transfer between your accounts"
+MAYBE = "Quizá sea un traspaso entre tus cuentas"
 
 
 def load(conn, text, name="ANA FICTICIA", direction="DBIT", amount="10.00"):
@@ -38,10 +38,10 @@ def figures(month):
 
 
 @pytest.mark.parametrize("text, name, direction, category, cards", [
-    ("ALQUILER ENERO", "ANA FICTICIA", "DBIT", "Home", (0, 1000)),
-    ("NOMINA ENERO", "ACME SL", "CRDT", "Salary", (1000, 0)),
-    ("COMPRA EN BAR SOL", "MERCADONA", "DBIT", "Food", (0, 1000)),  # the name goes first
-    ("REGALO", "ANA FICTICIA", "DBIT", "Uncategorized", (0, 1000)),
+    ("ALQUILER ENERO", "ANA FICTICIA", "DBIT", "Casa", (0, 1000)),
+    ("NOMINA ENERO", "ACME SL", "CRDT", "Nómina", (1000, 0)),
+    ("COMPRA EN BAR SOL", "MERCADONA", "DBIT", "Comida", (0, 1000)),  # the name goes first
+    ("REGALO", "ANA FICTICIA", "DBIT", "Sin categoría", (0, 1000)),
 ])
 def test_rules_also_read_the_text(conn, text, name, direction, category, cards):
     month, _ = load(conn, text, name, direction)
@@ -56,16 +56,16 @@ def test_a_refund_is_recognized_in_the_text(conn):
 
 def test_a_merchant_is_still_the_other_party(conn):
     load(conn, "TRASPASO A AHORRO")
-    categories.assign(conn, 1, category_id(conn, "Travel"), whole_merchant=True)
+    categories.assign(conn, 1, category_id(conn, "Viajes"), whole_merchant=True)
     month = month_summary(conn, "2026-01")
-    assert month.transactions[0].category.name == "Travel"
+    assert month.transactions[0].category.name == "Viajes"
     assert conn.execute("SELECT merchant FROM merchant_categories").fetchone()[0] == "ANA FICTICIA"
 
 
 def test_loading_again_fills_in_the_text_of_older_payments(conn):
     store(conn, [Transaction("hash-1", "Nómina", "2026-01-05", 1000, "DBIT", "ANA FICTICIA", "ref-2026-01-05-10.00")])
     month, _ = load(conn, "ALQUILER ENERO")
-    assert [t.category.name for t in month.transactions] == ["Home"]
+    assert [t.category.name for t in month.transactions] == ["Casa"]
 
 
 @pytest.mark.parametrize("direction, expected", [
@@ -75,8 +75,8 @@ def test_loading_again_fills_in_the_text_of_older_payments(conn):
 def test_the_text_alone_does_not_hide_a_payment_with_someone(conn, direction, expected):
     month, reasons = load(conn, "TRASPASO", "TALLER INVENTADO", direction, "450.00")
     assert figures(month) == expected
-    assert month.transactions[0].category.name == "Uncategorized"
-    assert reasons == {1: ["No category yet", MAYBE]}
+    assert month.transactions[0].category.name == "Sin categoría"
+    assert reasons == {1: ["Aún sin categoría", MAYBE]}
 
 
 @pytest.mark.parametrize("direction, expected", [
@@ -86,14 +86,14 @@ def test_the_text_alone_does_not_hide_a_payment_with_someone(conn, direction, ex
 def test_without_a_name_the_text_is_enough(conn, direction, expected):
     month, reasons = load(conn, "TRASPASO", None, direction, "450.00")
     assert figures(month) == expected
-    assert month.transactions[0].category.name == "Transfers"
+    assert month.transactions[0].category.name == "Traspasos"
     assert reasons == {}
 
 
 @pytest.mark.parametrize("whole_merchant", [False, True])
 @pytest.mark.parametrize("name, expected", [
-    ("Transfers", (0, 0, 0, 0, 45000)),
-    ("Transport", (0, 45000, -45000, 0, 0)),
+    ("Traspasos", (0, 0, 0, 0, 45000)),
+    ("Transporte", (0, 45000, -45000, 0, 0)),
 ])
 def test_what_the_user_chooses_wins_and_ends_the_warning(conn, name, expected, whole_merchant):
     load(conn, "TRASPASO", "TALLER INVENTADO", amount="450.00")
@@ -106,17 +106,17 @@ def test_what_the_user_chooses_wins_and_ends_the_warning(conn, name, expected, w
 
 def test_it_depends_on_how_the_category_counts_not_on_its_name(conn):
     load(conn, "TRASPASO", "TALLER INVENTADO", amount="450.00")
-    transfers = category_id(conn, "Transfers")
+    transfers = category_id(conn, "Traspasos")
     categories.update(conn, transfers, "Entre cuentas", "ignored")
     month, reasons = january(conn)
-    assert figures(month) == (0, 45000, -45000, 0, 0) and reasons == {1: ["No category yet", MAYBE]}
+    assert figures(month) == (0, 45000, -45000, 0, 0) and reasons == {1: ["Aún sin categoría", MAYBE]}
 
-    categories.update(conn, transfers, "Transfers", "expense")  # now the text hides nothing
+    categories.update(conn, transfers, "Traspasos", "expense")  # now the text hides nothing
     month, reasons = january(conn)
-    assert month.expenses_by_category == [("Transfers", 45000)] and reasons == {}
+    assert month.expenses_by_category == [("Traspasos", 45000)] and reasons == {}
 
 
 def test_no_other_rule_can_hide_it_either(conn):
-    categories.update(conn, category_id(conn, "Home"), "Home", "ignored")
+    categories.update(conn, category_id(conn, "Casa"), "Casa", "ignored")
     month, reasons = load(conn, "ALQUILER", "TALLER INVENTADO", amount="450.00")
-    assert figures(month) == (0, 45000, -45000, 0, 0) and reasons == {1: ["No category yet", MAYBE]}
+    assert figures(month) == (0, 45000, -45000, 0, 0) and reasons == {1: ["Aún sin categoría", MAYBE]}

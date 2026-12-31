@@ -3,17 +3,20 @@
 ## Goal
 See where my money goes, from my phone, without typing expenses by hand. One user.
 
+Everything the user reads is in Spanish; this document names each thing in English, with its text on screen in quotes.
+Amounts are written like 1.234,56 €, and dates like 3 ene 2026, whatever the language of the computer.
+
 **Totals come only from the bank's payments.** Nothing creates or deletes a payment, or edits its amount, date or text.
 I only choose its category, and which expense a refund pays back.
 
 ## What it does today
 - Connects to a bank through Enable Banking: its sandbox, or Kutxabank. It brings the payments every 6 hours while the app is
-  open, and when I press "Update payments".
+  open, and when I press "Actualizar movimientos".
 - Lists new payments with a suggested category, for me to confirm or change.
 - Loads transactions from a CSV or an Enable Banking JSON file. Everything is in EUR.
 - Lets me create, rename and delete categories from the app. Deleting one moves its payments to another I choose.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
-  merchant, a built-in rule, "Uncategorized". Bizums are never sorted by the app: see below.
+  merchant, a built-in rule, "Sin categoría" (Uncategorized). Bizums are never sorted by the app: see below.
 - Lets me start again: it forgets my choices and links, after making a copy.
 - Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, savings and balance in the dashboard, and its totals by category as pie charts in Analytics.
@@ -23,27 +26,29 @@ I only choose its category, and which expense a refund pays back.
 - Loading the same data again adds nothing.
 
 ## Pages
-- **Home**: the landing. It shows no financial data.
-- **Dashboard**: the month, four cards (balance, income, expenses, savings), adding a category, how the figures are calculated,
+- **Home** ("Inicio"): the landing. It shows no financial data.
+- **Dashboard** ("Resumen"): the month, four cards (balance, income, expenses, savings), adding a category, how the figures are calculated,
   a category dropdown and transactions. On wide screens the dropdown is on the left. Income is green, expenses red, savings blue.
   Transactions are under the day they belong to.
   Choosing a category applies at once and only changes the transactions: the cards and totals always cover the month.
   In the list, money out is red with "−" and money in is green with "+", refunds included. Payments in "Not counted"
   categories, such as own transfers, have a sign but no color.
   This month, the first card shows the money in the account instead, with the month's balance below.
-- **Analytics**: a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
-- **New payments**: the ones to classify, of any month. Reached from the dashboard.
-- **Bizums to review**: the ones without a category or link yet, of any month. Reached from the dashboard.
-- **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
-- **Edit categories**: add, rename, change how each one counts, delete. They are grouped by how they count. Reached from the category dropdown.
-  "Start again" is at the end.
-- **Bank**: connect, update and disconnect a bank.
-- **Load data**: load a file or the sample.
+- **Analytics** ("Gráficos"): a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
+- **New payments** ("Movimientos nuevos"): the ones to classify, of any month. Reached from the dashboard.
+- **Bizums to review** ("Bizums por revisar"): the ones without a category or link yet, of any month. Reached from the dashboard.
+- **Pays back an expense** ("Enlazar con un gasto"): choosing the expense that some money pays back. Reached from any money in.
+- **Edit categories** ("Editar categorías"): add, rename, change how each one counts, delete. They are grouped by how they count. Reached from the category dropdown.
+  "Empezar de cero" (start again) is at the end.
+- **Bank** ("Banco"): connect, update and disconnect a bank.
+- **Load data** ("Cargar datos"): load a file or the sample.
 
 After a change, the next page says once what was done. Deleting a category and disconnecting a bank ask first.
 How it looks is in `DESIGN.md`.
 
 ## How money is counted
+The categories a new database starts with have Spanish names. When the app was translated, only the ones that still had their
+original English name changed; the ones the user wrote stay.
 Each category counts as an expense, as income, as savings or not at all. I can change that in the app.
 - **Built-in rules** read the name of the other party first, and then what the payment says. If the other party has a
   name, what the payment says is not enough to put it in a category that is not counted: it still counts, and is listed
@@ -63,9 +68,9 @@ Each category counts as an expense, as income, as savings or not at all. I can c
 - **A payment without a booking date** uses its value date, or its transaction date. Without any date it is skipped,
   and the app says so.
 - **Balance** is income minus expenses minus savings: the result of the month, not the money in the account.
-- **In your account** is what the bank says there is, added up if there are several accounts. See below.
+- **In your account** ("En tu cuenta") is what the bank says there is, added up if there are several accounts. See below.
 
-"How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
+"Cómo se calcula" goes from what the bank shows to the cards. From money in and money out it takes off:
 - **Bizums to review**;
 - what is **not counted**;
 - what went to **savings**, or came back; and
@@ -80,7 +85,7 @@ Analytics uses the same totals as the dashboard's cards, so refunds and linked m
 counted doesn't appear.
 - Slices go from largest to smallest, clockwise from the top. The list beside them has every category with its amount and percentage, and
   opens the dashboard with that month and category.
-- With more than 8 categories, the 7 largest are drawn and the rest are one slice, "Other categories". The list still has them all.
+- With more than 8 categories, the 7 largest are drawn and the rest are one slice, "Otras categorías". The list still has them all.
 - A category at zero or below can't be a slice: it is only in the list, without a percentage. The percentages are of what is
   drawn, and the page says so when a category is negative.
 - Percentages are rounded to one decimal, so they may add up to 99.9% or 100.1%.
@@ -96,13 +101,13 @@ The bank says how much and a short text, not what a Bizum was for. So the app ne
 - If some money pays back a Bizum still to review, it waits with it.
 
 ## Shared expenses
-I pay a dinner of €40.00 and get €20.00 back by Bizum: my real expense is €20.00. In the money that came in, "Pays back an
-expense" lists what I paid from 60 days before to 7 days after, newest first, and older expenses if I ask.
+I pay a dinner of €40.00 and get €20.00 back by Bizum: my real expense is €20.00. In the money that came in, "Enlazar con un
+gasto" lists what I paid from 60 days before to 7 days after, newest first, and older expenses if I ask.
 - The up to 3 most likely come first: with enough left to pay back, and a word in common or at most 7 days apart. Payments go before Bizums I sent.
 - Nothing is linked by itself. The app only keeps my choice: amounts, dates and texts stay as the bank sent them, and
   the links stay when the bank is updated.
 - An expense can have several refunds; a refund pays back only one expense. Together they can't exceed the expense.
-- The expense keeps its amount and also shows "Your share". Opened, it lists its refunds, each with "Unlink".
+- The expense keeps its amount and also shows "Tu parte". Opened, it lists its refunds, each with "Desenlazar".
 - A refund always has the category its expense has now, and lowers it, also in Uncategorized. It is not income, and leaves "to
   review" and the new payments. If the expense is not counted, neither is the refund. If the expense is in an income
   category, both count there: the expense lowers that income and the refund restores its part.
@@ -132,7 +137,7 @@ Choosing a category by hand, for the payment or its merchant, ends the last four
 appear again until I confirm the category.
 
 ## Starting again
-In "Edit categories". It forgets the category I chose for each payment and merchant, and the links to expenses. Payments and the list of
+In "Editar categorías". It forgets the category I chose for each payment and merchant, and the links to expenses. Payments and the list of
 categories stay, so deleted categories don't come back. Nothing is asked again to the bank, which may no longer give the oldest payments.
 A copy of the database is made first, named "before-start-again"; if it can't, nothing changes.
 

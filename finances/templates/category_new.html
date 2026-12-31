@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_filters.html" import sent %}
 {% from "_icons.html" import icon %}
-{% block title %}Add category{% endblock %}
+{% block title %}Añadir categoría{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<h1>Add category</h1>
+<h1>Añadir categoría</h1>
 <div class="message error" role="alert" id="problem">{{ icon("alert") }}<p>{{ error }}</p></div>
 <div class="card new-category">{% include "_category_form.html" %}</div>
 {% endblock %}

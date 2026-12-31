@@ -24,15 +24,15 @@ def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
     name, kind = t.category.name, t.category.kind
     reasons = []
     if kind == UNCATEGORIZED:
-        reasons.append("No category yet")
+        reasons.append("Aún sin categoría")
     if t.is_chosen:
         return reasons  # the user has already decided the rest
     if kind == "expense" and t.signed_cents > 0 and not _says_refund(f"{t.description} {t.payment_text}"):
-        reasons.append(f"Money in, but {name} is for expenses")
+        reasons.append(f"Es dinero que entra, pero «{name}» es de gastos")
     if kind == "income" and t.signed_cents < 0:
-        reasons.append(f"Money out, but {name} is for income")
+        reasons.append(f"Es dinero que sale, pero «{name}» es de ingresos")
     if kind not in NOT_SPENT and maybe_transfer:
-        reasons.append("Maybe a transfer between your accounts")
+        reasons.append("Quizá sea un traspaso entre tus cuentas")
     return reasons
 
 

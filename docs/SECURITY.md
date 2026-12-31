@@ -40,4 +40,4 @@ when the database has a real bank, and refuses to connect one while using it.
 - Use a new database. The app refuses to mix real payments with files or the sandbox.
 - A production application activated by linking accounts can only read those accounts. Link only your own.
 - The production key reads real payments: keep it out of the repo, cloud folders and chats.
-- To end access: **Disconnect** in the app, or remove the application in Enable Banking's control panel.
+- To end access: **Desconectar** in the app, or remove the application in Enable Banking's control panel.

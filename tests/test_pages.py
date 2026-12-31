@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
+from finances.dates import month_title
 from finances.web import create_app
 
 # Booked in this order. SHOP is Uncategorized until it is moved.
@@ -66,10 +67,10 @@ def test_landing(client):
     response = client.get("/")
     main = response.text.split("<main")[1]
     assert re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", re.search(r"<h1.*?</h1>", main, re.S)[0])).strip() == (
-        "Smarter money Brighter future"
+        "Cuentas claras Futuro brillante"
     )
     assert re.findall(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', main) == [
-        ("/dashboard", "Open my dashboard"), ("/bank", "Connect a bank"),
+        ("/dashboard", "Ver mi resumen"), ("/bank", "Conectar un banco"),
     ]
     assert '<img src="/static/piggy-bank-night.webp" width="1536" height="1024" alt="">' in main
     assert "€" not in response.text and "MERCADONA" not in response.text
@@ -86,7 +87,7 @@ def test_only_own_images_were_added_to_the_security_policy(client):
 
 @pytest.mark.parametrize(
     "path, current",
-    [("/", "Home"), ("/dashboard", "Dashboard"), ("/analytics", "Analytics"), ("/bank", "Bank"), ("/load", "Load data")],
+    [("/", "Inicio"), ("/dashboard", "Resumen"), ("/analytics", "Gráficos"), ("/bank", "Banco"), ("/load", "Cargar")],
 )
 def test_navigation_is_on_every_page(client, path, current):
     page = client.get(path).text
@@ -102,18 +103,18 @@ def test_navigation_is_on_every_page(client, path, current):
 
 
 def test_loading_leads_to_the_dashboard(client):
-    assert 'href="/dashboard">See this month' in client.post("/load-sample").text
+    assert 'href="/dashboard">Ver este mes' in client.post("/load-sample").text
 
 
 def test_dashboard_has_everything_in_order(client):
     page = dashboard(client)
     places = [page.index(text) for text in (
-        "January <span", '<dl class="totals"', ">Add category</button>", '<details class="breakdown',
+        "Enero <span", '<dl class="totals"', ">Añadir categoría</button>", '<details class="breakdown',
         '<details class="picker', 'id="transactions"',
     )]
     assert places == sorted(places)
-    assert heading(page) == "January 2026"
-    for gone in ("Track +", "Apply", "Remove filters", 'id="categories"', "Delete", "Add expense", "by category"):
+    assert heading(page) == "Enero 2026"
+    for gone in ("Track +", "Aplicar", "Quitar filtros", 'id="categories"', "Eliminar", "Añadir gasto", "por categoría"):
         assert gone not in page
     assert shown(page) == NEWEST
 
@@ -121,7 +122,7 @@ def test_dashboard_has_everything_in_order(client):
 def test_cards_in_order(client):
     cards = re.search(r'<dl class="totals".*?</dl>', dashboard(client), re.S)[0]
     assert re.findall(r"<div[^>]*><dt>(.*?)</dt><dd>(.*?)</dd></div>", cards) == [
-        ("Balance", "€1,246.00"), ("Income", "€1,500.00"), ("Expenses", "€254.00"), ("Savings", "€0.00"),
+        ("Balance", "1.246,00\xa0€"), ("Ingresos", "1.500,00\xa0€"), ("Gastos", "254,00\xa0€"), ("Ahorro", "0,00\xa0€"),
     ]
 
 
@@ -129,44 +130,44 @@ def test_totals_always_cover_the_whole_month(client):
     def totals(page):
         return re.search(r'<dl class="totals".*?</dl>', page, re.S)[0]
 
-    assert totals(dashboard(client, category=category_id(client, "Food"))) == totals(dashboard(client))
+    assert totals(dashboard(client, category=category_id(client, "Comida"))) == totals(dashboard(client))
 
 
 def test_dropdown_lists_every_category(client):
     client.post("/categories", data={"name": "Escapadas", "kind": "expense"})
     summary, links = picker(dashboard(client))
-    assert summary == "Category: All categories"
-    assert links[0] == ("/dashboard?month=2026-01#transactions", True, "All categories")
+    assert summary == "Categoría: Todas"
+    assert links[0] == ("/dashboard?month=2026-01#transactions", True, "Todas")
     names = [name for _, _, name in links]
-    assert {"Escapadas", "Food", "Travel", "Transfers", "Salary", "Uncategorized"} < set(names)
+    assert {"Escapadas", "Comida", "Viajes", "Traspasos", "Nómina", "Sin categoría"} < set(names)
     assert len(names) == len(set(names))
     assert [current for _, current, _ in links].count(True) == 1
 
 
 def test_dropdown_applies_a_category(client):
-    food = category_id(client, "Food")
-    address = next(address for address, _, name in picker(dashboard(client))[1] if name == "Food")
+    food = category_id(client, "Comida")
+    address = next(address for address, _, name in picker(dashboard(client))[1] if name == "Comida")
     assert address == f"/dashboard?month=2026-01&category={food}#transactions"
     page = client.get(address).text
     assert shown(page) == ["MERCADONA C", "MERCADONA REFUND", "MERCADONA B", "MERCADONA A"]
     summary, links = picker(page)
-    assert summary == "Category: Food"
-    assert [name for _, current, name in links if current] == ["Food"]
+    assert summary == "Categoría: Comida"
+    assert [name for _, current, name in links if current] == ["Comida"]
 
 
 def test_filter_follows_a_renamed_category(client):
-    food = category_id(client, "Food")
+    food = category_id(client, "Comida")
     client.post(f"/categories/{food}", data={"name": "Comida & <b>", "kind": "expense"})
     page = dashboard(client, category=food)
     assert len(shown(page)) == 4
-    assert picker(page)[0] == "Category: Comida &amp; &lt;b&gt;"
+    assert picker(page)[0] == "Categoría: Comida &amp; &lt;b&gt;"
 
 
-@pytest.mark.parametrize("category", ["", "0", "-1", "999", "Food", "1 OR 1=1", "²", "9" * 400])
+@pytest.mark.parametrize("category", ["", "0", "-1", "999", "Comida", "1 OR 1=1", "²", "9" * 400])
 def test_a_category_that_is_not_valid_shows_them_all(client, category):
     page = dashboard(client, category=category)
     assert shown(page) == NEWEST
-    assert picker(page)[0] == "Category: All categories"
+    assert picker(page)[0] == "Categoría: Todas"
 
 
 @pytest.mark.parametrize("sort", ["expense", "newest", "nope"])
@@ -177,12 +178,12 @@ def test_sort_in_an_old_address_is_ignored(client, sort):
 
 
 def test_changing_month_keeps_the_category(client):
-    food = category_id(client, "Food")
+    food = category_id(client, "Comida")
     page = dashboard(client, category=food)
-    assert link(page, "Previous month") == f"/dashboard?month=2025-12&category={food}"
-    assert link(page, "Next month") == f"/dashboard?month=2026-02&category={food}"
-    assert shown(client.get(link(page, "Previous month")).text) == ["MERCADONA OLD"]
-    assert link(dashboard(client), "Next month") == "/dashboard?month=2026-02"
+    assert link(page, "Mes anterior") == f"/dashboard?month=2025-12&category={food}"
+    assert link(page, "Mes siguiente") == f"/dashboard?month=2026-02&category={food}"
+    assert shown(client.get(link(page, "Mes anterior")).text) == ["MERCADONA OLD"]
+    assert link(dashboard(client), "Mes siguiente") == "/dashboard?month=2026-02"
 
 
 def test_amounts_have_a_sign_and_a_color(client):
@@ -196,21 +197,21 @@ def test_amounts_have_a_sign_and_a_color(client):
     page = dashboard(client, month="2026-03")
     listed = page[page.index('id="transactions"'):page.index('id="add-category"')]
     assert re.findall(r'<span class="(amount[^"]*)">(.*?)</span>', listed) == [
-        ("amount", "+€30.00"),
-        ("amount", "−€250.00"),
-        ("amount in", "+€19.95"),
-        ("amount in", "+€2,150.00"),
-        ("amount out", "−€55.21"),
+        ("amount", "+30,00\xa0€"),
+        ("amount", "−250,00\xa0€"),
+        ("amount in", "+19,95\xa0€"),
+        ("amount in", "+2.150,00\xa0€"),
+        ("amount out", "−55,21\xa0€"),
     ]
     # Outside the list, amounts stay plain.
-    assert "+€" not in page.replace(listed, "")
+    assert not re.search(r"\+\d", page.replace(listed, ""))
 
 
 def test_moving_a_payment_keeps_the_category(client):
-    food, home = category_id(client, "Food"), category_id(client, "Home")
+    food, home = category_id(client, "Comida"), category_id(client, "Casa")
     page = dashboard(client, category=food)
     form = re.search(r'<form method="post" action="/assign">.*?</form>', page, re.S)[0]
-    assert "All from this merchant" in form and "Only this one" in form
+    assert "Todos los de este comercio" in form and "Solo este" in form
     sent = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', form))
     assert (sent["month"], sent["category"]) == ("2026-01", food)
 
@@ -232,13 +233,13 @@ def test_moving_a_payment_keeps_the_category(client):
 
 
 def test_nothing_found_offers_all_categories(client):
-    travel = category_id(client, "Travel")
+    travel = category_id(client, "Viajes")
     page = dashboard(client, category=travel)
     assert shown(page) == []
-    assert "Nothing in Travel this month." in page
-    assert '<a href="/dashboard?month=2026-01#transactions">See all categories</a>' in page
+    assert "No hay nada en «Viajes» este mes." in page
+    assert '<a href="/dashboard?month=2026-01#transactions">Ver todas las categorías</a>' in page
     empty = dashboard(client, month="2024-01", category=travel)
-    assert f'href="/dashboard?month=2026-01&amp;category={travel}">Go to the latest month with data</a>' in empty
+    assert f'href="/dashboard?month=2026-01&amp;category={travel}">Ir al último mes con datos</a>' in empty
 
 
 def window(page):
@@ -247,10 +248,10 @@ def window(page):
 
 def test_add_category_opens_a_window_without_javascript(client):
     page = dashboard(client)
-    assert re.search(r'<button [^>]*popovertarget="add-category">Add category</button>', page)
+    assert re.search(r'<button [^>]*popovertarget="add-category">Añadir categoría</button>', page)
     form = window(page)
     assert re.search(r'<div [^>]*id="add-category" popover ', form)
-    assert re.search(r'<button [^>]*popovertargetaction="hide">Cancel</button>', form)
+    assert re.search(r'<button [^>]*popovertargetaction="hide">Cancelar</button>', form)
     assert re.findall(r'name="kind" value="(\w+)"', form) == ["expense", "income", "savings"]
     assert '<input id="new-name" type="text" name="name"' in form
     assert "<script" not in page
@@ -271,38 +272,38 @@ def test_adding_a_category_returns_to_the_same_view(client, filters):
 
 def test_a_mistake_shows_the_form_in_a_page_with_what_was_typed(client):
     response = client.post(
-        "/categories", data={"name": 'FOOD', "kind": "income", "month": "2026-01", "category": "1"}
+        "/categories", data={"name": 'COMIDA', "kind": "income", "month": "2026-01", "category": "1"}
     )
     page = response.text
-    assert response.status_code == 400 and "There is already a category called Food." in page
-    assert 'value="FOOD"' in page and 'value="income" checked' in page
-    assert "popover" not in page and current_page(page) == ["Dashboard"]
+    assert response.status_code == 400 and "Ya hay una categoría que se llama «Comida»." in page
+    assert 'value="COMIDA"' in page and 'value="income" checked' in page
+    assert "popover" not in page and current_page(page) == ["Resumen"]
     assert '<input type="hidden" name="category" value="1">' in page
-    assert 'href="/dashboard?month=2026-01&amp;category=1">Cancel</a>' in page
+    assert 'href="/dashboard?month=2026-01&amp;category=1">Cancelar</a>' in page
     page = client.post("/categories", data={"name": '"><b>' * 9, "kind": "expense"}).text
-    assert "<b>" not in page and "1 to 40 characters" in page
+    assert "<b>" not in page and "entre 1 y 40 caracteres" in page
 
 
 def test_edit_categories_page(client):
-    food = category_id(client, "Food")
+    food = category_id(client, "Comida")
     page = dashboard(client, category=food)
-    address = re.search(r'<a href="([^"]*)">Edit categories</a>', page)[1].replace("&amp;", "&")
+    address = re.search(r'<a href="([^"]*)">Editar categorías</a>', page)[1].replace("&amp;", "&")
     assert address == f"/categories?month=2026-01&category={food}"
     page = client.get(address).text
-    assert current_page(page) == ["Dashboard"]
-    assert f'href="/dashboard?month=2026-01&amp;category={food}">Back to the dashboard</a>' in page
+    assert current_page(page) == ["Resumen"]
+    assert f'href="/dashboard?month=2026-01&amp;category={food}">Volver al resumen</a>' in page
 
     where = {"month": "2026-01", "category": food}
     response = client.post(
         f"/categories/{food}", data={"name": "Comida", "kind": "ignored"} | where, follow_redirects=False
     )
     assert response.headers["location"] == address
-    assert picker(dashboard(client, category=food))[0] == "Category: Comida"
-    response = client.post(f"/categories/{food}", data={"name": "travel", "kind": "expense"} | where)
-    assert response.status_code == 400 and "already" in response.text and "Edit categories" in response.text
+    assert picker(dashboard(client, category=food))[0] == "Categoría: Comida"
+    response = client.post(f"/categories/{food}", data={"name": "viajes", "kind": "expense"} | where)
+    assert response.status_code == 400 and "Ya hay" in response.text and "Editar categorías" in response.text
     # Deleting the chosen category leaves no filter.
     response = client.post(
-        f"/categories/{food}/delete", data={"move_to": category_id(client, "Travel")} | where,
+        f"/categories/{food}/delete", data={"move_to": category_id(client, "Viajes")} | where,
         follow_redirects=False,
     )
     assert response.headers["location"] == "/categories?month=2026-01"
@@ -310,18 +311,18 @@ def test_edit_categories_page(client):
 
 def test_breakdown_leads_from_the_payments_to_the_cards(client):
     block = re.search(r'<details class="breakdown.*?</details>', dashboard(client), re.S)[0]
-    assert "How this is calculated" in block and "<details open" not in block
+    assert "Cómo se calcula" in block and "<details open" not in block
     rows = [re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row) for row in re.findall(r"<tr>(.*?)</tr>", block)]
     assert rows == [
-        ["", "Money in", "Money out"],
-        ["All payments", "€1,505.00", "€259.00"],
-        ["Not counted, such as transfers", "€0.00", "€0.00"],
-        ["Offset within Food", "−€5.00", "−€5.00"],
-        ["", "Income", "Expenses"],
-        ["Result", "€1,500.00", "€254.00"],
-        ["Balance: Income − Expenses", "€1,246.00"],
+        ["", "Entra", "Sale"],
+        ["Todos los movimientos", "1.505,00\xa0€", "259,00\xa0€"],
+        ["No cuenta, como los traspasos", "0,00\xa0€", "0,00\xa0€"],
+        ["Compensado en Comida", "−5,00\xa0€", "−5,00\xa0€"],
+        ["", "Ingresos", "Gastos"],
+        ["Resultado", "1.500,00\xa0€", "254,00\xa0€"],
+        ["Balance: ingresos − gastos", "1.246,00\xa0€"],
     ]
-    assert "Balance is the result of the month, not the money in your account." in block
+    assert "El balance es el resultado del mes, no el dinero que tienes en la cuenta." in block
 
 
 def test_payments_to_review(client):
@@ -329,20 +330,20 @@ def test_payments_to_review(client):
 2026-01-08,LIDL,7.00,EUR,Main,a
 """)})
     page = dashboard(client)
-    assert '<a href="/dashboard?month=2026-01&amp;show=review#transactions">2 to review</a>' in page
-    assert "No category yet" not in page
+    assert '<a href="/dashboard?month=2026-01&amp;show=review#transactions">2 movimientos por revisar</a>' in page
+    assert "Aún sin categoría" not in page
     page = dashboard(client, show="review")
     assert shown(page) == ["LIDL", "SHOP"]
     assert re.findall(r'<span class="reason">(.*?)</span>', page) == [
-        "Money in, but Food is for expenses", "No category yet",
+        "Es dinero que entra, pero «Comida» es de gastos", "Aún sin categoría",
     ]
-    assert link(page, "Next month") == "/dashboard?month=2026-02&show=review"
+    assert link(page, "Mes siguiente") == "/dashboard?month=2026-02&show=review"
 
     # Reviewing one goes back to the list, without it.
     form = re.search(r'<form method="post" action="/assign">.*?</form>', page, re.S)[0]
     sent = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', form))
     response = client.post(
-        "/assign", data=sent | {"category_id": category_id(client, "Food"), "applies_to": "payment"},
+        "/assign", data=sent | {"category_id": category_id(client, "Comida"), "applies_to": "payment"},
         follow_redirects=False,
     )
     shop = re.findall(r'<li class="transaction" id="(t\d+)">', page)[1]
@@ -352,8 +353,8 @@ def test_payments_to_review(client):
 
 def test_nothing_to_review(client):
     page = dashboard(client, month="2025-12", show="review")
-    assert "Nothing to review this month." in page and "to review</a>" not in page
-    assert '<a href="/dashboard?month=2025-12#transactions">See all transactions</a>' in page
+    assert "No hay nada por revisar este mes." in page and "por revisar</a>" not in page
+    assert '<a href="/dashboard?month=2025-12#transactions">Ver todos los movimientos</a>' in page
 
 
 def test_nothing_can_change_the_payments_themselves(client):
@@ -363,4 +364,4 @@ def test_nothing_can_change_the_payments_themselves(client):
 
 
 def test_opens_on_this_month(client):
-    assert heading(client.get("/dashboard").text) == f"{date.today():%B %Y}"
+    assert heading(client.get("/dashboard").text) == f"{month_title(date.today())} {date.today().year}"

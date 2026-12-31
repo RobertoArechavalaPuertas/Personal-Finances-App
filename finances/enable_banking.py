@@ -29,12 +29,12 @@ SESSION_ENDED = {
 }
 PERIOD_NOT_AVAILABLE = "WRONG_TRANSACTIONS_PERIOD"
 EXPLANATIONS = {
-    "ASPSP_RATE_LIMIT_EXCEEDED": "The bank's daily limit of updates is used up. Try again tomorrow.",
-    "ASPSP_TIMEOUT": "The bank took too long to answer. Try again later.",
-    "ASPSP_ERROR": "The bank had a problem. Try again in an hour or so.",
-    "ASPSP_PSU_ACTION_REQUIRED": "The bank needs you to do something in its app or website first.",
-    "REDIRECT_URI_NOT_ALLOWED": "The return address is not registered in your Enable Banking application.",
-    **dict.fromkeys(SESSION_ENDED, "Access to the bank has ended. Connect it again."),
+    "ASPSP_RATE_LIMIT_EXCEEDED": "Se ha agotado el límite diario de actualizaciones del banco. Vuelve a intentarlo mañana.",
+    "ASPSP_TIMEOUT": "El banco ha tardado demasiado en responder. Vuelve a intentarlo más tarde.",
+    "ASPSP_ERROR": "El banco ha tenido un problema. Vuelve a intentarlo dentro de una hora.",
+    "ASPSP_PSU_ACTION_REQUIRED": "El banco necesita que antes hagas algo en su app o en su web.",
+    "REDIRECT_URI_NOT_ALLOWED": "La dirección de vuelta no está registrada en tu aplicación de Enable Banking.",
+    **dict.fromkeys(SESSION_ENDED, "El acceso al banco ha caducado. Vuelve a conectarlo."),
 }
 
 
@@ -72,10 +72,10 @@ def find_key() -> Path:
     folder = Path.home() / ".finances"
     keys = sorted(folder.glob("*.pem"))
     if not keys:
-        raise EnableBankingError(f"No key found in {folder}.")
+        raise EnableBankingError(f"No hay ninguna clave en {folder}.")
     if len(keys) > 1:
         raise EnableBankingError(
-            f"There is more than one key in {folder}. Leave one, or set FINANCES_KEY."
+            f"Hay más de una clave en {folder}. Deja solo una o indica cuál en FINANCES_KEY."
         )
     return keys[0]
 
@@ -88,15 +88,15 @@ class EnableBanking:
         self._app_id = key_file.stem
         if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", self._app_id):
             raise EnableBankingError(
-                f"Rename {key_file.name} to the application's id followed by .pem,"
-                " the name it had when you downloaded it."
+                f"Cambia el nombre de {key_file.name} por el identificador de la aplicación seguido de .pem,"
+                " como se llamaba al descargarlo."
             )
         try:
             self._key = load_pem_private_key(key_file.read_bytes(), password=None)
         except (OSError, ValueError, TypeError, UnsupportedAlgorithm):
             self._key = None
         if not isinstance(self._key, RSAPrivateKey):
-            raise EnableBankingError(f"{key_file} can't be read or is not a private RSA key.")
+            raise EnableBankingError(f"{key_file} no se puede leer o no es una clave privada RSA.")
         self._http = httpx2.Client(base_url=API, timeout=90, transport=transport)
 
     def __enter__(self) -> "EnableBanking":
@@ -135,7 +135,7 @@ class EnableBanking:
         })
         address = _get(data, "url", str)
         if not address.startswith("https://"):
-            raise EnableBankingError("Enable Banking sent an address that is not secure.")
+            raise EnableBankingError("Enable Banking ha enviado una dirección que no es segura.")
         return address
 
     def open_session(self, code: str) -> Session:
@@ -167,7 +167,7 @@ class EnableBanking:
             if next_page == params.get("continuation_key"):
                 break
             params = params | {"continuation_key": next_page}
-        raise EnableBankingError("The bank kept sending pages without an end.")
+        raise EnableBankingError("El banco no dejaba de enviar páginas.")
 
     def balances(self, uid: str) -> list[dict]:
         return _get(self._call("GET", f"/accounts/{quote(uid, safe='')}/balances"), "balances", list)
@@ -178,24 +178,29 @@ class EnableBanking:
                 method, path, headers={"Authorization": f"Bearer {self._token()}"}, **options
             )
         except httpx2.TimeoutException:
-            raise EnableBankingError("Enable Banking took too long to answer. Try again later.") from None
+            raise EnableBankingError("Enable Banking ha tardado demasiado en responder. Vuelve a intentarlo más tarde.") from None
         except httpx2.HTTPError:
-            raise EnableBankingError("Can't reach Enable Banking. Check your internet connection.") from None
+            raise EnableBankingError("No se puede conectar con Enable Banking. Comprueba tu conexión a internet.") from None
         try:
             data = response.json()
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            raise EnableBankingError(f"Enable Banking sent an answer the app can't read ({response.status_code}).")
+            raise EnableBankingError(
+                f"Enable Banking ha enviado una respuesta que la app no entiende ({response.status_code})."
+            )
         if response.is_success:
             return data
         code = data.get("error") if isinstance(data.get("error"), str) else None
         if code in EXPLANATIONS:
             message = EXPLANATIONS[code]
         elif response.status_code == 401:
-            message = "Enable Banking rejected the key. Check that the application is active and the key is its own."
+            message = (
+                "Enable Banking ha rechazado la clave."
+                " Comprueba que la aplicación está activa y que la clave es la suya."
+            )
         else:
-            message = f"Enable Banking answered with an error ({response.status_code} {code or ''})".rstrip() + "."
+            message = f"Enable Banking ha respondido con un error ({response.status_code}{f' {code}' if code else ''})."
         raise EnableBankingError(message, code)
 
     def _token(self) -> str:
@@ -213,5 +218,5 @@ def open_client() -> EnableBanking:
 def _get(data: dict, name: str, kind: type):
     value = data.get(name) if isinstance(data, dict) else None
     if not isinstance(value, kind):
-        raise EnableBankingError(f"Enable Banking's answer has no valid '{name}'.")
+        raise EnableBankingError(f"A la respuesta de Enable Banking le falta un '{name}' válido.")
     return value

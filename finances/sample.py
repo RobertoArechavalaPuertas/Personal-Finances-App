@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from finances.importers import CSV_COLUMNS
 
-ACCOUNT = "Sample account"
+ACCOUNT = "Cuenta de ejemplo"
 
 # day, description, amount
 MONTH = [

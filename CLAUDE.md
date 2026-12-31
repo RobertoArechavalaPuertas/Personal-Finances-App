@@ -36,6 +36,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/backup.py`: a copy of the database a day, and one before migrating or starting again
 - `finances/private.py`: access from the owner's devices through Tailscale
 - `finances/filters.py`: the dashboard's month, category and review list, read from the web address
+- `finances/dates.py`, `finances/money.py`: how days and amounts are written, in Spanish
 - `finances/web.py`: pages and access checks
 
 ## Pages
@@ -51,6 +52,10 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - Colors come from the variables in `:root`. Never put `--stone` text on white, or white text on `--stone`.
 
 ## Easy to get wrong
+- Everything the user reads is in Spanish, also errors and the terminal. Code, comments and `docs/` are in English. Never write
+  dates with `strftime` names: use `dates.py`. A payment is "movimiento", to link is "enlazar", the month's result is "balance" and
+  the money in the account is "saldo".
+- A rule's `group` ("Food") is an internal key in `rule_targets`, not a category name: never translate it.
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
 - Always: balance = income − expenses − savings, and money in − money out = balance + not counted in − not counted out
   + Bizums waiting in − out.

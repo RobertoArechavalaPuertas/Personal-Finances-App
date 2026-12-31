@@ -17,9 +17,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m finances")
     others = parser.add_mutually_exclusive_group()
     others.add_argument("--private", action="store_true",
-                        help="allow your own devices, encrypted, through Tailscale")
+                        help="permite tus propios dispositivos, con cifrado, a través de Tailscale")
     others.add_argument("--phone", action="store_true",
-                        help="allow devices on the same Wi-Fi with a password, not encrypted: fake data only")
+                        help="permite dispositivos de la misma wifi con contraseña y sin cifrar: solo con datos ficticios")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
@@ -27,7 +27,7 @@ def main() -> None:
     try:
         backup.daily(path)
     except (OSError, sqlite3.Error) as error:
-        print(f"\n  Today's backup could not be made: {error}")
+        print(f"\n  No se ha podido hacer la copia de hoy: {error}")
     try:
         has_real_payments = _has_real_payments(path)  # opening it also updates its tables
     except db.NotMigratedError as error:
@@ -40,23 +40,23 @@ def main() -> None:
             access = private.find()
         except private.PrivateAccessError as error:
             parser.exit(1, f"\n  {error}\n")
-        print(f"\n  On your devices, open: https://{access.host}")
-        print(f"  The first time, also run: tailscale serve --bg {args.port}\n")
+        print(f"\n  En tus dispositivos, abre: https://{access.host}")
+        print(f"  La primera vez, ejecuta también: tailscale serve --bg {args.port}\n")
     elif args.phone:
         if has_real_payments:
-            parser.exit(1, "\n  This database has your real payments, and --phone is not encrypted."
-                           " Use --private. See the README.\n")
+            parser.exit(1, "\n  Esta base de datos tiene tus movimientos reales y --phone no va cifrado."
+                           " Usa --private. Mira el README.\n")
         host = "0.0.0.0"
         password = os.environ.get("FINANCES_PASSWORD")
-        print(f"\n  On your phone, open: http://{_wifi_address()}:{args.port}")
-        print("  User: anything")
+        print(f"\n  En el móvil, abre: http://{_wifi_address()}:{args.port}")
+        print("  Usuario: cualquiera")
         if password:
-            print("  Password: the one in FINANCES_PASSWORD\n")
+            print("  Contraseña: la de FINANCES_PASSWORD\n")
         else:
             password = secrets.token_urlsafe(9)
-            print(f"  Password (new each start): {password}\n")
+            print(f"  Contraseña (nueva en cada arranque): {password}\n")
     else:
-        print(f"\n  Open: http://localhost:{args.port}\n")
+        print(f"\n  Abre: http://localhost:{args.port}\n")
     app = create_app(path, password, private=access)
     uvicorn.run(app, host=host, port=args.port, log_level="warning")
 
@@ -76,7 +76,7 @@ def _wifi_address() -> str:
             sock.connect(("192.0.2.1", 9))
             return sock.getsockname()[0]
         except OSError:
-            return "<this computer's IP address>"
+            return "<la dirección IP de este ordenador>"
 
 
 if __name__ == "__main__":

@@ -2,8 +2,8 @@
 {# The title of a page about one month, with arrows to the ones beside it. #}
 {% macro month_picker(month, previous, next) %}
 <header class="month">
-  <a href="{{ previous }}" aria-label="Previous month" class="back">{{ chevron() }}</a>
-  <h1>{{ month.strftime("%B") }} <span class="light">{{ month.year }}</span></h1>
-  <a href="{{ next }}" aria-label="Next month">{{ chevron() }}</a>
+  <a href="{{ previous }}" aria-label="Mes anterior" class="back">{{ chevron() }}</a>
+  <h1>{{ month | month_title }} <span class="light">{{ month.year }}</span></h1>
+  <a href="{{ next }}" aria-label="Mes siguiente">{{ chevron() }}</a>
 </header>
 {% endmacro %}

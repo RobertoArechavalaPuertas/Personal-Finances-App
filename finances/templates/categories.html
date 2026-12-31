@@ -8,21 +8,21 @@
 {% endfor %}
 {% endmacro %}
 {% set meaning = {
-  "expense": "Add up to your expenses. A refund lowers them.",
-  "income": "Add up to your income.",
-  "savings": "Money you set aside. It lowers the balance, but it is not an expense.",
-  "ignored": "Left out of the totals, such as moves between two accounts that are both in this app.",
+  "expense": "Suman en tus gastos. Una devolución los rebaja.",
+  "income": "Suman en tus ingresos.",
+  "savings": "Dinero que apartas. Baja el balance, pero no es un gasto.",
+  "ignored": "Quedan fuera de los totales, como los traspasos entre dos cuentas que están en esta app.",
 } %}
-{% block title %}Edit categories{% endblock %}
+{% block title %}Editar categorías{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<a class="back-link" href="{{ filters.address }}">Back to the dashboard</a>
+<a class="back-link" href="{{ filters.address }}">Volver al resumen</a>
 <div class="page-head">
   <div>
-    <h1>Edit categories</h1>
-    <p class="lead">Open one to rename it, change how it counts or delete it.</p>
+    <h1>Editar categorías</h1>
+    <p class="lead">Abre una para cambiarle el nombre, decir cómo cuenta o eliminarla.</p>
   </div>
-  <button type="button" popovertarget="add-category">Add category</button>
+  <button type="button" popovertarget="add-category">Añadir categoría</button>
 </div>
 {% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
 {% for kind, label in kinds.items() %}
@@ -38,16 +38,16 @@
     <div class="panel">
       <form method="post" action="/categories/{{ c.id }}">
         {{ sent(filters) }}
-        <label for="n{{ c.id }}">Name</label>
+        <label for="n{{ c.id }}">Nombre</label>
         <input id="n{{ c.id }}" type="text" name="name" value="{{ c.name }}" maxlength="40" required autocomplete="off">
-        <label for="k{{ c.id }}">Counts as</label>
+        <label for="k{{ c.id }}">Cuenta como</label>
         <select id="k{{ c.id }}" name="kind">{{ kind_options(c.kind) }}</select>
-        <div class="buttons"><button>Save</button></div>
+        <div class="buttons"><button>Guardar</button></div>
       </form>
-      {% call confirmed("delete-" ~ c.id, "Delete", "Delete " ~ c.name ~ "?", "/categories/" ~ c.id ~ "/delete", "Delete") %}
+      {% call confirmed("delete-" ~ c.id, "Eliminar", "¿Eliminar «" ~ c.name ~ "»?", "/categories/" ~ c.id ~ "/delete", "Eliminar") %}
       {{ sent(filters) }}
-      <p>Its payments are not deleted: they move to the category you choose.</p>
-      <label for="m{{ c.id }}">Move its payments to</label>
+      <p>Sus movimientos no se borran: pasan a la categoría que elijas.</p>
+      <label for="m{{ c.id }}">Pasar sus movimientos a</label>
       <select id="m{{ c.id }}" name="move_to">
         {% for other in categories if other.id != c.id %}
         <option value="{{ other.id }}"{{ " selected" if other.kind == uncategorized }}>{{ other.name }}</option>
@@ -63,17 +63,17 @@
 {% endfor %}
 {% if choices.payments or choices.merchants or choices.links %}
 <section class="kind">
-  <h2>Start again</h2>
-  <p class="hint">Forget what you chose and see how the app sorts every payment by itself.</p>
-  {% call confirmed("start-again", "Start again", "Start again?", "/start-again", "Start again") %}
+  <h2>Empezar de cero</h2>
+  <p class="hint">Olvida lo que has elegido y mira cómo clasifica la app cada movimiento por sí sola.</p>
+  {% call confirmed("start-again", "Empezar de cero", "¿Empezar de cero?", "/start-again", "Empezar de cero") %}
   {{ sent(filters) }}
-  <p>This removes the category you chose for {{ choices.payments }} {{ "payment" if choices.payments == 1 else "payments" }} and {{ choices.merchants }} {{ "merchant" if choices.merchants == 1 else "merchants" }}, and {{ choices.links }} {{ "link" if choices.links == 1 else "links" }} to an expense.</p>
-  <p>Your payments and your list of categories stay. The app makes a copy of everything first.</p>
+  <p>Se quita la categoría que elegiste para {{ choices.payments }} {{ "movimiento" if choices.payments == 1 else "movimientos" }} y {{ choices.merchants }} {{ "comercio" if choices.merchants == 1 else "comercios" }}, y {{ choices.links }} {{ "enlace" if choices.links == 1 else "enlaces" }} con un gasto.</p>
+  <p>Tus movimientos y tu lista de categorías se conservan. Antes, la app hace una copia de todo.</p>
   {% endcall %}
 </section>
 {% endif %}
 <div class="window new-category" id="add-category" popover role="dialog" aria-labelledby="add-category-title">
-  <h2 id="add-category-title">Add category</h2>
+  <h2 id="add-category-title">Añadir categoría</h2>
   {% with stay = true, error = none %}{% include "_category_form.html" %}{% endwith %}
 </div>
 {% endblock %}

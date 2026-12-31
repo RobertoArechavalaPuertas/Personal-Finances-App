@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_month.html" import month_picker %}
 {% from "_parts.html" import empty, waiting_money %}
-{% block title %}Analytics{% endblock %}
+{% block title %}Gráficos{% endblock %}
 {% macro dot(color) %}<svg class="dot {{ color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">{% if color %}<circle cx="6" cy="6" r="6"/>{% endif %}</svg>{% endmacro %}
 {# The same proportion as the slice, easier to compare as a length. #}
 {% macro meter(cents, drawn, color) %}<svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4"/><rect class="{{ color }}" width="{{ "%.2f" | format(100 * cents / drawn) }}" height="4"/></svg>{% endmacro %}
@@ -35,7 +35,7 @@
       {% endfor %}
     </svg>
     {% else %}
-    <p class="hint">There is nothing to draw: no category is above zero.</p>
+    <p class="hint">No hay nada que dibujar: ninguna categoría está por encima de cero.</p>
     {% endif %}
     <div class="legend">
     <ul>
@@ -60,22 +60,22 @@
       {% for name, cents in pie.not_drawn %}{{ line(name, cents, "", "") }}{% endfor %}
     </ul>
     {% if pie.has_negative and pie.slices %}
-    <p class="hint">A negative category can't be a slice, so it is only in the list and the percentages are of the {{ pie.drawn | money }} drawn.</p>
+    <p class="hint">Una categoría negativa no se puede dibujar: solo está en la lista, y los porcentajes son de los {{ pie.drawn | money }} dibujados.</p>
     {% endif %}
     </div>
   {% else %}
-  {% call empty("pie", ("No expenses" if loop.first else "No income") ~ " this month.") %}{% endcall %}
+  {% call empty("pie", ("Sin gastos" if loop.first else "Sin ingresos") ~ " este mes.") %}{% endcall %}
   {% endif %}
   </div>
 </section>
 {% endfor %}
 </div>
 {% if latest and latest != filters and not summary.transactions %}
-<p class="centered"><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
+<p class="centered"><a href="{{ latest.analytics }}">Ir al último mes con datos</a></p>
 {% elif summary.transactions %}
-<p class="hint centered">Choose a category to see its payments. Savings, transfers and anything not counted are left out.</p>
+<p class="hint centered">Elige una categoría para ver sus movimientos. El ahorro, los traspasos y lo que no cuenta quedan fuera.</p>
 {% if summary.waiting_in or summary.waiting_out %}
-<p class="hint centered"><a href="/bizums">Bizums to review</a> are not here yet: {{ waiting_money(summary) }}.</p>
+<p class="hint centered">Aquí aún no están los <a href="/bizums">bizums por revisar</a>: {{ waiting_money(summary) }}.</p>
 {% endif %}
 {% endif %}
 {% endblock %}

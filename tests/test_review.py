@@ -36,10 +36,10 @@ def test_nothing_to_say_about_a_normal_month(conn):
 
 def test_uncategorized_is_always_listed(conn):
     store(conn, [txn("2026-01-02", 500, OUT, "TIENDA RARA"), txn("2026-01-03", 600, IN, "")])
-    assert reasons(conn) == {"TIENDA RARA": ["No category yet"], "": ["No category yet"]}
-    move(conn, "TIENDA RARA", "Uncategorized")
+    assert reasons(conn) == {"TIENDA RARA": ["Aún sin categoría"], "": ["Aún sin categoría"]}
+    move(conn, "TIENDA RARA", "Sin categoría")
     assert "TIENDA RARA" in reasons(conn)
-    move(conn, "TIENDA RARA", "Shopping")
+    move(conn, "TIENDA RARA", "Compras")
     assert "TIENDA RARA" not in reasons(conn)
 
 
@@ -49,16 +49,16 @@ def test_uncategorized_is_always_listed(conn):
 ])
 def test_money_in_of_an_expense_category(conn, text, listed):
     store(conn, [txn("2026-01-02", 500, IN, text)])
-    assert reasons(conn) == ({text: ["Money in, but Shopping is for expenses"]} if listed else {})
+    assert reasons(conn) == ({text: ["Es dinero que entra, pero «Compras» es de gastos"]} if listed else {})
 
 
 def test_money_out_of_an_income_category(conn):
     store(conn, [txn("2026-01-02", 500, OUT, "NOMINA EMPLEADA")])
-    assert reasons(conn) == {"NOMINA EMPLEADA": ["Money out, but Salary is for income"]}
+    assert reasons(conn) == {"NOMINA EMPLEADA": ["Es dinero que sale, pero «Nómina» es de ingresos"]}
 
 
 @pytest.mark.parametrize("whole_merchant", [False, True])
-@pytest.mark.parametrize("direction, text, category", [(IN, "ZARA", "Shopping"), (OUT, "NOMINA X", "Salary")])
+@pytest.mark.parametrize("direction, text, category", [(IN, "ZARA", "Compras"), (OUT, "NOMINA X", "Nómina")])
 def test_choosing_the_category_ends_the_warning(conn, direction, text, category, whole_merchant):
     store(conn, [txn("2026-01-02", 500, direction, text)])
     assert text in reasons(conn)
@@ -66,7 +66,7 @@ def test_choosing_the_category_ends_the_warning(conn, direction, text, category,
     assert reasons(conn) == {}
 
 
-MAYBE = "Maybe a transfer between your accounts"
+MAYBE = "Quizá sea un traspaso entre tus cuentas"
 
 
 @pytest.mark.parametrize("day, cents, direction, account, listed", [
@@ -91,11 +91,11 @@ def test_a_transfer_between_two_months(conn):
 
 def test_the_other_half_of_a_transfer_is_still_listed(conn):
     store(conn, [txn("2026-01-10", 9000, OUT, "ENVIO"), txn("2026-01-11", 9000, IN, "ABONO", "savings")])
-    both = ["No category yet", MAYBE]
+    both = ["Aún sin categoría", MAYBE]
     assert reasons(conn) == {"ENVIO": both, "ABONO": both}
-    move(conn, "ENVIO", "Transfers")
+    move(conn, "ENVIO", "Traspasos")
     assert reasons(conn) == {"ABONO": both}
-    move(conn, "ABONO", "Transfers")
+    move(conn, "ABONO", "Traspasos")
     assert reasons(conn) == {}
 
 
@@ -113,27 +113,27 @@ def category(conn, name):
 @pytest.mark.parametrize("whole_merchant", [False, True])
 def test_warns_again_when_a_deleted_category_took_the_choice_elsewhere(conn, whole_merchant):
     store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
-    move(conn, "KIOSCO", "Food", whole_merchant)
-    categories.delete(conn, category(conn, "Food"), category(conn, "Salary"))
-    assert reasons(conn) == {"KIOSCO": ["Money out, but Salary is for income"]}
-    move(conn, "KIOSCO", "Salary", whole_merchant)  # confirmed by hand
+    move(conn, "KIOSCO", "Comida", whole_merchant)
+    categories.delete(conn, category(conn, "Comida"), category(conn, "Nómina"))
+    assert reasons(conn) == {"KIOSCO": ["Es dinero que sale, pero «Nómina» es de ingresos"]}
+    move(conn, "KIOSCO", "Nómina", whole_merchant)  # confirmed by hand
     assert reasons(conn) == {}
 
 
 @pytest.mark.parametrize("whole_merchant", [False, True])
 def test_warns_again_when_a_category_counts_differently(conn, whole_merchant):
     store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
-    move(conn, "KIOSCO", "Food", whole_merchant)
-    categories.update(conn, category(conn, "Food"), "Comida", "expense")  # only the name
+    move(conn, "KIOSCO", "Comida", whole_merchant)
+    categories.update(conn, category(conn, "Comida"), "Comida", "expense")  # only the name
     move(conn, "KIOSCO", "Comida", whole_merchant)
     assert reasons(conn) == {}
     categories.update(conn, category(conn, "Comida"), "Comida", "income")
-    assert reasons(conn) == {"KIOSCO": ["Money out, but Comida is for income"]}
+    assert reasons(conn) == {"KIOSCO": ["Es dinero que sale, pero «Comida» es de ingresos"]}
 
 
 def test_a_choice_for_the_payment_is_not_undone_by_its_merchant(conn):
     store(conn, [txn("2026-01-02", 500, OUT, "KIOSCO")])
-    move(conn, "KIOSCO", "Food", whole_merchant=True)
-    move(conn, "KIOSCO", "Salary")
-    categories.delete(conn, category(conn, "Food"), category(conn, "Home"))
+    move(conn, "KIOSCO", "Comida", whole_merchant=True)
+    move(conn, "KIOSCO", "Nómina")
+    categories.delete(conn, category(conn, "Comida"), category(conn, "Casa"))
     assert reasons(conn) == {}

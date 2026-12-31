@@ -1,32 +1,32 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_parts.html" import alert, confirmed, empty %}
-{% block title %}Bank{% endblock %}
+{% from "_parts.html" import alert, confirmed, empty, loaded %}
+{% block title %}Banco{% endblock %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
 <div class="page-head">
   <div>
-    <h1>Bank</h1>
-    <p class="lead">Read-only access: the app sees your payments and balance, and can't move money.</p>
+    <h1>Banco</h1>
+    <p class="lead">Acceso de solo lectura: la app ve tus movimientos y tu saldo, y no puede mover dinero.</p>
   </div>
-  {% if connections %}<form method="post" action="/bank/update"><button>Update payments</button></form>{% endif %}
+  {% if connections %}<form method="post" action="/bank/update"><button>Actualizar movimientos</button></form>{% endif %}
 </div>
 {% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
 {% for r in results %}
 {% call alert("error" if r.error else "warning" if r.gap_since or r.balance_error else "success", "status") %}
 <p>{{ r.bank }}, {{ r.account }}:
-  {% if r.error %}{{ r.error }}{% else %}{{ r.added }} new, {{ r.already_there }} already there{% if r.pending %}, {{ r.pending }} pending skipped{% endif %}{% if r.undated %}, {{ r.undated }} skipped because {{ "it has" if r.undated == 1 else "they have" }} no date{% endif %}.{% endif %}
-  {% if r.gap_since %}The bank no longer gives everything since <time>{{ r.gap_since }}</time>, so some payments may be missing.{% endif %}
-  {% if r.balance_error %}The balance could not be read. {{ r.balance_error }}{% endif %}</p>
+  {% if r.error %}{{ r.error }}{% else %}{{ loaded(r, r) }}.{% endif %}
+  {% if r.gap_since %}El banco ya no da todo lo que hay desde el <time>{{ r.gap_since | full_date }}</time>, así que pueden faltar movimientos.{% endif %}
+  {% if r.balance_error %}No se ha podido leer el saldo. {{ r.balance_error }}{% endif %}</p>
 {% endcall %}
 {% endfor %}
-{% if results and new_count %}{% call alert("info") %}<p><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>{% endcall %}{% endif %}
+{% if results and new_count %}{% call alert("info") %}<p><a href="/new">{{ new_count }} {{ "movimiento nuevo" if new_count == 1 else "movimientos nuevos" }} por clasificar</a></p>{% endcall %}{% endif %}
 
 {% if key_problem %}
 {% call alert("warning") %}
 <p><b>{{ key_problem }}</b></p>
-<p>Register an application at <a href="https://enablebanking.com/cp/applications">enablebanking.com</a>,
-then follow "Connect your real bank", or "Try it with a simulated bank", in the README.</p>
+<p>Registra una aplicación en <a href="https://enablebanking.com/cp/applications">enablebanking.com</a>,
+y sigue «Conectar tu banco real» o «Probarla con un banco simulado» en el README.</p>
 {% endcall %}
 {% endif %}
 
@@ -37,38 +37,38 @@ then follow "Connect your real bank", or "Try it with a simulated bank", in the 
   <header>
     <span class="tile">{{ icon("bank") }}</span>
     <h2>{{ c.bank }}</h2>
-    {% if c.expired %}<span class="badge error">Access ended</span>
-    {% elif c.error %}<span class="badge error">Not updated</span>
-    {% elif c.problem %}<span class="badge warning">Ends soon</span>
-    {% else %}<span class="badge success">Connected</span>{% endif %}
+    {% if c.expired %}<span class="badge error">Acceso caducado</span>
+    {% elif c.error %}<span class="badge error">Sin actualizar</span>
+    {% elif c.problem %}<span class="badge warning">Caduca pronto</span>
+    {% else %}<span class="badge success">Conectado</span>{% endif %}
   </header>
   {% if c.problem and not results %}<p class="problem">{{ c.problem }}</p>{% endif %}
   <dl class="facts">
-    <div><dt>{{ "Account" if c.accounts | length == 1 else "Accounts" }}</dt><dd>{{ c.accounts | join(", ") or "No accounts were shared." }}</dd></div>
+    <div><dt>{{ "Cuenta" if c.accounts | length == 1 else "Cuentas" }}</dt><dd>{{ c.accounts | join(", ") or "No se ha compartido ninguna cuenta." }}</dd></div>
     {% for b in balances if b.bank == c.bank and b.cents is not none %}
-    <div><dt>{{ "Balance" if loop.first }}</dt><dd>{% if c.accounts | length > 1 %}{{ b.account }}: {% endif %}<span class="amount">{{ b.cents | money }}</span>, {{ "available" if b.available else "booked" }} {{ b.read_at | moment }}</dd></div>
+    <div><dt>{{ "Saldo" if loop.first }}</dt><dd>{% if c.accounts | length > 1 %}{{ b.account }}: {% endif %}<span class="amount">{{ b.cents | money }}</span>, {{ "disponible" if b.available else "contable" }}, {{ b.read_at | moment }}</dd></div>
     {% endfor %}
-    <div><dt>Payments</dt><dd>{% if c.last_updated %}Last updated <time>{{ c.last_updated | full_date }}</time>{% else %}Never updated{% endif %}</dd></div>
-    <div><dt>Access</dt><dd>{% if c.expired %}Access has ended: connect it again.{% else %}Until <time>{{ c.valid_until.date() | string | full_date }}</time>{% endif %}</dd></div>
+    <div><dt>Movimientos</dt><dd>{% if c.last_updated %}Actualizados el <time>{{ c.last_updated | full_date }}</time>{% else %}Sin actualizar todavía{% endif %}</dd></div>
+    <div><dt>Acceso</dt><dd>{% if c.expired %}Ha caducado: vuelve a conectarlo.{% else %}Hasta el <time>{{ c.valid_until.date() | string | full_date }}</time>{% endif %}</dd></div>
   </dl>
   {% if not c.reads_balance and not c.expired %}
-  <p><a href="/bank/new">Connect it again</a> to see how much money is in your account. Your payments and categories stay.</p>
+  <p><a href="/bank/new">Vuelve a conectarlo</a> para ver cuánto dinero hay en tu cuenta. Tus movimientos y categorías se conservan.</p>
   {% endif %}
   {% if real_bank and not c.accounts %}
-  <p>In Enable Banking's control panel, press "Activate by linking accounts" for every account you want to see here.
-  Then connect the bank again.</p>
+  <p>En el panel de control de Enable Banking, pulsa «Activate by linking accounts» para cada cuenta que quieras ver aquí.
+  Después, vuelve a conectar el banco.</p>
   {% endif %}
   <footer>
-    {% call confirmed("disconnect-" ~ loop.index, "Disconnect", "Disconnect " ~ c.bank ~ "?", "/bank/disconnect", "Disconnect") %}
+    {% call confirmed("disconnect-" ~ loop.index, "Desconectar", "¿Desconectar " ~ c.bank ~ "?", "/bank/disconnect", "Desconectar") %}
     <input type="hidden" name="bank" value="{{ c.bank }}">
-    <p>The app will stop asking this bank for payments. The ones you have, and their categories, stay here.</p>
+    <p>La app dejará de pedir movimientos a este banco. Los que ya tienes, y sus categorías, se quedan aquí.</p>
     {% endcall %}
     {% if not_closed == c.bank %}
-    <p class="hint">You can remove the bank here without closing its access. That access may stay open until
-    <time>{{ c.valid_until.date() | string | full_date }}</time>, unless you end it on the bank's side.</p>
-    {% call confirmed("forget-" ~ loop.index, "Remove from this app", "Remove " ~ c.bank ~ " only from this app?", "/bank/forget", "Remove") %}
+    <p class="hint">Puedes quitar el banco de aquí sin cerrar su acceso. Ese acceso puede seguir abierto hasta el
+    <time>{{ c.valid_until.date() | string | full_date }}</time>, salvo que lo cierres desde el banco.</p>
+    {% call confirmed("forget-" ~ loop.index, "Quitar de esta app", "¿Quitar " ~ c.bank ~ " solo de esta app?", "/bank/forget", "Quitar") %}
     <input type="hidden" name="bank" value="{{ c.bank }}">
-    <p>Its access may stay open on the bank's side. Your payments stay here.</p>
+    <p>Su acceso puede seguir abierto en el banco. Tus movimientos se quedan aquí.</p>
     {% endcall %}
     {% endif %}
   </footer>
@@ -76,12 +76,12 @@ then follow "Connect your real bank", or "Try it with a simulated bank", in the 
 {% endfor %}
 
 {% if connections %}
-<p class="hint">While the app is open, it also asks by itself every 6 hours. Many banks allow about four updates a day.</p>
-{% if not key_problem %}<p><a class="button secondary" href="/bank/new">Connect a bank</a></p>{% endif %}
+<p class="hint">Mientras la app está abierta, también pregunta sola cada 6 horas. Muchos bancos permiten unas cuatro actualizaciones al día.</p>
+{% if not key_problem %}<p><a class="button secondary" href="/bank/new">Conectar un banco</a></p>{% endif %}
 {% elif not key_problem %}
-{% call empty("bank", "No bank is connected yet") %}
-<p>You give permission on your bank's own page. This app never sees your password.</p>
-<p><a class="button" href="/bank/new">Connect a bank</a></p>
+{% call empty("bank", "Aún no hay ningún banco conectado") %}
+<p>El permiso lo das en la página de tu banco. Esta app nunca ve tu contraseña.</p>
+<p><a class="button" href="/bank/new">Conectar un banco</a></p>
 {% endcall %}
 {% endif %}
 {% endblock %}

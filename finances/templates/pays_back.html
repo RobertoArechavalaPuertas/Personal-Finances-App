@@ -1,24 +1,24 @@
 {% extends "base.html" %}
 {% from "_transaction.html" import avatar, hidden %}
 {% from "_parts.html" import alert, empty %}
-{% block title %}Pays back an expense{% endblock %}
+{% block title %}Enlazar con un gasto{% endblock %}
 {% macro choices(expenses) %}
 <ul class="card choices">
   {% for e in expenses %}
   <li class="row"{% if e.id == first_older %} id="older"{% endif %}>
     <span class="what">
-      <span class="description">{{ e.description or "(no description)" }}</span>
+      <span class="description">{{ e.description or "(sin descripción)" }}</span>
       <span class="category">{{ e.category.name }}</span>
       <span class="note">{{ e.booking_date | full_date }}</span>
     </span>
     <span class="when">
       <span class="amount">{{ e.signed_cents | signed_money }}</span>
-      <span class="note">{{ left[e.id] | money }} left</span>
+      <span class="note">{{ left[e.id] | money }} por devolver</span>
       {% if left[e.id] >= refund.signed_cents %}
       <form method="post" action="/pays-back/{{ refund.id }}">
         <input type="hidden" name="expense_id" value="{{ e.id }}">
         {{ hidden(fields) }}
-        <button class="secondary small" aria-label="Choose {{ e.description or "this expense" }}, {{ e.booking_date | full_date }}">Choose</button>
+        <button class="secondary small" aria-label="Elegir {{ e.description or "este gasto" }}, {{ e.booking_date | full_date }}">Elegir</button>
       </form>
       {% endif %}
     </span>
@@ -28,33 +28,33 @@
 {% endmacro %}
 {% block main_class %} class="narrow"{% endblock %}
 {% block main %}
-<h1>Which expense does it pay back?</h1>
+<h1>¿Qué gasto te devuelven?</h1>
 {% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
 <div class="card row chosen">
   {{ avatar(refund) }}
-  <span class="what"><b>{{ refund.description or "(no description)" }}</b> <span class="note">{{ refund.booking_date | full_date }}</span></span>
+  <span class="what"><b>{{ refund.description or "(sin descripción)" }}</b> <span class="note">{{ refund.booking_date | full_date }}</span></span>
   <span class="amount in">{{ refund.signed_cents | signed_money }}</span>
 </div>
 {% if other_months %}
-<p class="hint">This money counts in {{ refund.booking_date | month_name }}, the month of its bank date. If the expense is from another month,
-it will lower {{ refund.booking_date | month_name }}, not the month of the expense.</p>
+<p class="hint">Este dinero cuenta en {{ refund.booking_date | month_name }}, el mes de su fecha en el banco. Si el gasto es de otro mes,
+se descontará de {{ refund.booking_date | month_name }}, no del mes del gasto.</p>
 {% endif %}
 {% if likely or expenses %}
-<p>You can choose an expense with at least {{ refund.signed_cents | money }} left to pay back.</p>
+<p>Puedes elegir un gasto al que le falten por devolver al menos {{ refund.signed_cents | money }}.</p>
 {% if likely %}
-<h2>Most likely</h2>
-<p class="hint">Suggested by the date, the amount and the words. Nothing is linked until you choose.</p>
+<h2>Los más probables</h2>
+<p class="hint">Sugeridos por la fecha, el importe y las palabras. No se enlaza nada hasta que elijas.</p>
 {{ choices(likely) }}
 {% endif %}
 {% if expenses %}
-{% if likely %}<h2>Other expenses</h2>{% endif %}
+{% if likely %}<h2>Otros gastos</h2>{% endif %}
 {{ choices(expenses) }}
 {% endif %}
 {% else %}
-{% call empty("inbox", "No expenses from 60 days before to 7 days after.") %}{% endcall %}
+{% call empty("inbox", "No hay gastos entre 60 días antes y 7 días después.") %}{% endcall %}
 {% endif %}
 <div class="buttons">
-  {% if older_address %}<a href="{{ older_address }}">Show older expenses</a>{% endif %}
-  <a href="{{ back_address }}">Cancel</a>
+  {% if older_address %}<a href="{{ older_address }}">Ver gastos más antiguos</a>{% endif %}
+  <a href="{{ back_address }}">Cancelar</a>
 </div>
 {% endblock %}

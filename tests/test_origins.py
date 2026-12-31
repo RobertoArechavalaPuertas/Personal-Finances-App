@@ -15,7 +15,7 @@ def test_files_and_the_sample(conn):
     store(conn, parse_csv(
         "date,description,amount,currency,account,reference\n2026-01-05,KIOSCO,-1.00,EUR, My account ,\n"
     ).transactions)
-    assert file_payments(conn) == (39, ["My account", "Sample account"]) and not uses_a_bank(conn)
+    assert file_payments(conn) == (39, ["Cuenta de ejemplo", "My account"]) and not uses_a_bank(conn)
 
 
 def test_a_bank(conn):

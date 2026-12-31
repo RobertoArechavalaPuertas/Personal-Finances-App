@@ -8,9 +8,15 @@
 {% endmacro %}
 {# What the Bizums to review add up to, each way. #}
 {% macro waiting_money(summary) -%}
-{% if summary.waiting_in %}{{ summary.waiting_in | money }} in{% endif %}
-{%- if summary.waiting_in and summary.waiting_out %} and {% endif %}
-{%- if summary.waiting_out %}{{ summary.waiting_out | money }} out{% endif %}
+{% if summary.waiting_in %}{{ summary.waiting_in | money }} recibidos{% endif %}
+{%- if summary.waiting_in and summary.waiting_out %} y {% endif %}
+{%- if summary.waiting_out %}{{ summary.waiting_out | money }} enviados{% endif %}
+{%- endmacro %}
+{# What a load or an update did: how many were stored, and how many were read but skipped. #}
+{% macro loaded(stored, read) -%}
+{{ stored.added }} {{ "nuevo" if stored.added == 1 else "nuevos" }}, {{ stored.already_there }} ya {{ "estaba" if stored.already_there == 1 else "estaban" }}
+{%- if read.pending %}, {{ read.pending }} {{ "pendiente" if read.pending == 1 else "pendientes" }} sin cargar{% endif %}
+{%- if read.undated %}, {{ read.undated }} sin cargar porque no {{ "tiene" if read.undated == 1 else "tienen" }} fecha{% endif %}
 {%- endmacro %}
 {# When there is nothing to show: what that means, and what to do. #}
 {% macro empty(icon_name, title) %}
@@ -29,7 +35,7 @@
     {{ caller() }}
     <div class="buttons">
       <button class="danger">{{ button }}</button>
-      <button type="button" class="secondary" popovertarget="{{ id }}" popovertargetaction="hide">Cancel</button>
+      <button type="button" class="secondary" popovertarget="{{ id }}" popovertargetaction="hide">Cancelar</button>
     </div>
   </form>
 </div>

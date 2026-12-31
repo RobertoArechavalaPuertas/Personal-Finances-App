@@ -66,11 +66,11 @@ def test_a_problem_with_the_balance_stops_nothing_and_keeps_the_last_one(conn, a
     api.errors["/accounts/uid-1/balances"] = (429, "ASPSP_RATE_LIMIT_EXCEEDED")
     api.payments["uid-1"] = [payment(str(date.today()))]
     result = bank.update(conn, api.client())[1]
-    assert (result.added, result.error) == (1, None) and "limit" in result.balance_error
+    assert (result.added, result.error) == (1, None) and "límite" in result.balance_error
     assert bank.balances(conn)[1] == before
     del api.errors["/accounts/uid-1/balances"]
     api.balances["uid-1"] = []
-    assert "balance" in bank.update(conn, api.client())[1].balance_error
+    assert "saldo" in bank.update(conn, api.client())[1].balance_error
     assert bank.balances(conn)[1] == before
 
 
@@ -119,25 +119,25 @@ def test_the_dashboard_leads_with_the_money_in_the_account(web, api):
     web.post("/bank/update")
     shown = card(web.get("/dashboard").text)
     assert re.fullmatch(
-        r"In your accounts €1,600.50 Available today at \d\d:\d\d Ahorro: €0.50 Nómina: €1,600.00"
-        r" Balance this month: −€30.00", shown)
+        r"En tus cuentas 1.600,50 € Disponible, hoy a las? \d\d:\d\d Ahorro: 0,50 € Nómina: 1.600,00 €"
+        r" Balance de este mes: −30,00 €", shown)
     # It is today's: another month shows only its own balance.
-    assert card(web.get("/dashboard?month=2020-01").text) == "Balance €0.00"
-    assert "€1,600.00" in web.get("/bank").text
+    assert card(web.get("/dashboard?month=2020-01").text) == "Balance 0,00 €"
+    assert "1.600,00\xa0€" in web.get("/bank").text
 
 
 def test_an_account_without_a_balance_is_named(web, api):
     api.balances = {"uid-1": [balance("7.00", "CLBD")], "uid-2": []}
     page = web.post("/bank/update").text
-    assert "The bank gave no balance" in page
+    assert "El banco no ha dado ningún saldo" in page
     shown = card(web.get("/dashboard").text)
-    assert "€7.00" in shown and "Booked today" in shown and "Without Ahorro" in shown
+    assert "7,00 €" in shown and "Contable, hoy" in shown and "Sin Ahorro" in shown
 
 
 def test_without_any_balance_the_card_is_the_month_s(web, api):
     api.balances = {}
     web.post("/bank/update")
-    assert card(web.get("/dashboard").text) == "Balance €0.00"
+    assert card(web.get("/dashboard").text) == "Balance 0,00 €"
 
 
 def test_an_old_permission_is_explained(tmp_path, web):
@@ -147,10 +147,10 @@ def test_an_old_permission_is_explained(tmp_path, web):
     conn.close()
     for path in ("/dashboard", "/bank"):
         page = web.get(path).text
-        assert "to see how much money is in your account" in page and 'href="/bank/new"' in page
+        assert "para ver cuánto dinero hay en tu cuenta" in page and 'href="/bank/new"' in page
 
 
 def test_the_landing_never_shows_it(web, api):
     api.balances = {"uid-1": [balance("1600.00", "ITAV")]}
     web.post("/bank/update")
-    assert "1,600" not in web.get("/").text
+    assert "1.600" not in web.get("/").text

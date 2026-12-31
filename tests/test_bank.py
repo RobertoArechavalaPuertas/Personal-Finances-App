@@ -72,7 +72,7 @@ def test_real_payments_never_mix_with_others(conn, api, before):
         connect(conn, api)
         bank.disconnect(conn, api.client(), BANK)  # even without payments: they may come back
     api.environment = "PRODUCTION"
-    with pytest.raises(EnableBankingError, match="empty database"):
+    with pytest.raises(EnableBankingError, match="base de datos vacía"):
         bank.start(conn, api.client(), REAL_BANK)
 
 
@@ -80,7 +80,7 @@ def test_mixing_is_checked_again_when_coming_back(conn, api):
     api.environment = "PRODUCTION"
     bank.start(conn, api.client(), REAL_BANK)
     store(conn, parse_csv(sample_csv(date.today())).transactions)
-    with pytest.raises(EnableBankingError, match="empty database"):
+    with pytest.raises(EnableBankingError, match="base de datos vacía"):
         bank.finish(conn, api.client(), "good-code", api.started["state"])
     assert ("POST", "/sessions") not in [r[:2] for r in api.requests]
 
@@ -89,7 +89,7 @@ def test_the_sandbox_is_refused_after_a_real_bank(conn, api):
     connect_real(conn, api)
     bank.start(conn, api.client(), REAL_BANK)  # connecting it again is fine
     api.environment = "SANDBOX"
-    with pytest.raises(EnableBankingError, match="empty database"):
+    with pytest.raises(EnableBankingError, match="base de datos vacía"):
         bank.start(conn, api.client(), BANK)
 
 
@@ -159,7 +159,7 @@ def test_one_failing_account_does_not_stop_the_other(conn, api):
     api.payments["uid-1"] = [payment(str(date.today()))]
     api.errors["/accounts/uid-2/transactions"] = (429, "ASPSP_RATE_LIMIT_EXCEEDED")
     failed, worked = bank.update(conn, api.client())
-    assert "limit" in failed.error and worked.added == 1
+    assert "límite" in failed.error and worked.added == 1
     del api.errors["/accounts/uid-2/transactions"]
     bank.update(conn, api.client())
     asked = [params for _, path, params in api.requests if path == "/accounts/uid-2/transactions"]
@@ -170,14 +170,14 @@ def test_nothing_is_stored_when_a_later_page_is_bad(conn, api):
     connect(conn, api)
     api.payments["uid-1"] = [payment(str(date.today()), f"{n}.00") for n in range(1, 11)]
     api.payments["uid-1"].append(payment(str(date.today()), "oops"))
-    assert "amount" in bank.update(conn, api.client())[1].error
+    assert "importe" in bank.update(conn, api.client())[1].error
     assert count(conn) == 0
 
 
 def test_ended_access_asks_to_connect_again(conn, api):
     connect(conn, api)
     api.errors["/accounts/uid-1/transactions"] = (401, "EXPIRED_SESSION")
-    assert "connect" in bank.update(conn, api.client())[1].error.lower()
+    assert "vuelve a conectarlo" in bank.update(conn, api.client())[1].error.lower()
 
 
 def test_connecting_again_replaces_the_connection_and_keeps_payments(conn, api):
@@ -238,7 +238,7 @@ def test_pages_that_never_end_are_stopped(api):
 def test_finding_the_key(tmp_path, monkeypatch):
     monkeypatch.delenv("FINANCES_KEY", raising=False)
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
-    with pytest.raises(EnableBankingError, match="No key"):
+    with pytest.raises(EnableBankingError, match="No hay ninguna clave"):
         find_key()
     folder = tmp_path / ".finances"
     folder.mkdir()
@@ -246,7 +246,7 @@ def test_finding_the_key(tmp_path, monkeypatch):
     key.write_bytes(PEM)
     assert find_key() == key
     (folder / "other.pem").write_bytes(PEM)
-    with pytest.raises(EnableBankingError, match="more than one"):
+    with pytest.raises(EnableBankingError, match="más de una"):
         find_key()
     monkeypatch.setenv("FINANCES_KEY", str(key))
     assert find_key() == key

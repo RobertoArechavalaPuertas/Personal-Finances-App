@@ -42,7 +42,7 @@ def parse(filename: str, raw: bytes) -> ParsedFile:
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise ImportFileError("The file is not UTF-8 text.") from None
+        raise ImportFileError("El archivo no es texto UTF-8.") from None
     if filename.lower().endswith(".json"):
         return parse_enable_banking(text)
     return parse_csv(text)
@@ -52,16 +52,16 @@ def parse_csv(text: str) -> ParsedFile:
     reader = csv.DictReader(io.StringIO(text, newline=""))
     missing = [c for c in CSV_COLUMNS if c not in (reader.fieldnames or [])]
     if missing:
-        raise ImportFileError(f"The CSV is missing these columns: {', '.join(missing)}.")
+        raise ImportFileError(f"Al CSV le faltan estas columnas: {', '.join(missing)}.")
     transactions = []
     try:
         for row in reader:
             try:
                 transactions.append(_from_csv(row))
             except ImportFileError as error:
-                raise ImportFileError(f"Line {reader.line_num}: {error}") from None
+                raise ImportFileError(f"Línea {reader.line_num}: {error}") from None
     except csv.Error as error:
-        raise ImportFileError(f"Line {reader.line_num}: {error}") from None
+        raise ImportFileError(f"Línea {reader.line_num}: {error}") from None
     return ParsedFile(transactions)
 
 
@@ -71,7 +71,7 @@ def _from_csv(row: dict) -> Transaction:
     cents = _cents(amount.removeprefix("-"))
     _require_eur(row["currency"])
     if not account:
-        raise ImportFileError("the account is empty.")
+        raise ImportFileError("la cuenta está vacía.")
     return Transaction(
         account=account,
         account_name=account,
@@ -88,9 +88,9 @@ def parse_enable_banking(text: str) -> ParsedFile:
     try:
         data = json.loads(text)
     except ValueError:
-        raise ImportFileError("The file is not valid JSON.") from None
+        raise ImportFileError("El archivo no es un JSON válido.") from None
     if not isinstance(data, dict) or not isinstance(data.get("accounts"), list):
-        raise ImportFileError("The JSON has no 'accounts' list.")
+        raise ImportFileError("El JSON no tiene la lista 'accounts'.")
     transactions, pending, undated = [], 0, 0
     try:
         for account in data["accounts"]:
@@ -98,21 +98,21 @@ def parse_enable_banking(text: str) -> ParsedFile:
             # The hash identifies the account across sessions without storing its IBAN.
             account_id = info["identification_hash"]
             if not isinstance(account_id, str) or not account_id:
-                raise ImportFileError("An account has no identification_hash.")
+                raise ImportFileError("Una cuenta no tiene identification_hash.")
             parsed = parse_bank_payments(account["transactions"], account_id, account_name(info))
             transactions += parsed.transactions
             pending += parsed.pending
             undated += parsed.undated
     except KeyError as error:
-        raise ImportFileError(f"The JSON is missing {error}.") from None
+        raise ImportFileError(f"Al JSON le falta {error}.") from None
     except (TypeError, AttributeError):
-        raise ImportFileError("The JSON is not in Enable Banking's format.") from None
+        raise ImportFileError("El JSON no tiene el formato de Enable Banking.") from None
     return ParsedFile(transactions, pending, undated)
 
 
 def account_name(info: dict) -> str:
     """A name for an Enable Banking account. Its `name` is the holder's, so it is not used."""
-    return _clean(info.get("details")) or _clean(info.get("product")) or "Bank account"
+    return _clean(info.get("details")) or _clean(info.get("product")) or "Cuenta bancaria"
 
 
 def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFile:
@@ -130,12 +130,12 @@ def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFil
                 continue
             transactions.append(_from_enable_banking(item, _date(day), account, name))
         except ImportFileError as error:
-            raise ImportFileError(f"Transaction {number}: {error}") from None
+            raise ImportFileError(f"Movimiento {number}: {error}") from None
         except KeyError as error:
-            raise ImportFileError(f"Transaction {number} is missing {error}.") from None
+            raise ImportFileError(f"Al movimiento {number} le falta {error}.") from None
         except (TypeError, AttributeError):
             raise ImportFileError(
-                f"Transaction {number} is not in Enable Banking's format (check transaction_amount)."
+                f"El movimiento {number} no tiene el formato de Enable Banking (revisa transaction_amount)."
             ) from None
     return ParsedFile(transactions, pending, undated)
 
@@ -143,7 +143,7 @@ def parse_bank_payments(items: list[dict], account: str, name: str) -> ParsedFil
 def _from_enable_banking(item: dict, day: str, account: str, account_name: str) -> Transaction:
     direction = item["credit_debit_indicator"]
     if direction not in ("DBIT", "CRDT"):
-        raise ImportFileError("credit_debit_indicator must be DBIT or CRDT.")
+        raise ImportFileError("credit_debit_indicator debe ser DBIT o CRDT.")
     _require_eur(item["transaction_amount"]["currency"])
     other_party = item.get("creditor" if direction == "DBIT" else "debtor") or {}
     payment_text = _clean(" ".join(item.get("remittance_information") or []))
@@ -163,7 +163,7 @@ def _from_enable_banking(item: dict, day: str, account: str, account_name: str) 
 def _cents(value: str) -> int:
     match = re.fullmatch(r"([0-9]{1,12})(?:\.([0-9]{1,2})0*)?", str(value))
     if not match:
-        raise ImportFileError(f"the amount {value!r} should look like 1234.56.")
+        raise ImportFileError(f"el importe {value!r} debe escribirse como 1234.56.")
     return int(match[1]) * 100 + int((match[2] or "0").ljust(2, "0"))
 
 
@@ -171,12 +171,12 @@ def _date(value: str | None) -> str:
     try:
         return date.fromisoformat((value or "").strip()).isoformat()
     except ValueError:
-        raise ImportFileError(f"the date {value!r} should look like 2026-01-31.") from None
+        raise ImportFileError(f"la fecha {value!r} debe escribirse como 2026-01-31.") from None
 
 
 def _require_eur(currency: str | None) -> None:
     if (currency or "").strip() != "EUR":
-        raise ImportFileError(f"only EUR is supported for now, not {currency!r}.")
+        raise ImportFileError(f"por ahora solo se admiten euros (EUR), no {currency!r}.")
 
 
 def _clean(text: str | None) -> str:

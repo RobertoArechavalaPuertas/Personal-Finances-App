@@ -41,7 +41,7 @@ def category_id(client, name):
 
 def lists(client):
     """How each list is asked for, and its address without the place."""
-    none = category_id(client, "Uncategorized")
+    none = category_id(client, "Sin categoría")
     return {
         "review": ({"month": "2026-01", "show": "review"}, "/dashboard?month=2026-01&show=review"),
         "category": ({"month": "2026-01", "category": none}, f"/dashboard?month=2026-01&category={none}"),
@@ -49,7 +49,7 @@ def lists(client):
     }
 
 
-def move(client, sent, transaction_id, applies_to="payment", category="Food"):
+def move(client, sent, transaction_id, applies_to="payment", category="Comida"):
     response = client.post("/assign", data=sent | {
         "transaction_id": transaction_id, "category_id": category_id(client, category), "applies_to": applies_to,
     }, follow_redirects=False)
@@ -93,16 +93,16 @@ def test_when_the_only_one_leaves(client, name, place):
 def test_stays_on_a_payment_that_is_still_listed(client):
     sent, address = lists(client)["category"]
     assert move(client, {"month": "2026-01"}, C) == ("/dashboard?month=2026-01", f"t{C}")
-    assert move(client, sent, D1, category="Uncategorized") == (address, f"t{D1}")
+    assert move(client, sent, D1, category="Sin categoría") == (address, f"t{D1}")
     # Uncategorized by hand is still to review.
     sent, address = lists(client)["review"]
-    assert move(client, sent, D1, category="Uncategorized") == (address, f"t{D1}")
+    assert move(client, sent, D1, category="Sin categoría") == (address, f"t{D1}")
 
 
 def test_an_old_page_goes_to_the_list(client):
     sent, address = lists(client)["review"]
     move(client, sent, C)
-    assert move(client, sent, C, category="Home") == (address, "transactions")
+    assert move(client, sent, C, category="Casa") == (address, "transactions")
 
 
 def test_nothing_opens_by_itself(client):

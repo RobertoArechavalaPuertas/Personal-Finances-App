@@ -12,7 +12,7 @@ from finances.money import money
 MAX_SLICES = 8
 RADIUS = 100  # of the drawing, in its own units
 GAP = 1.6  # width of the line between slices
-OTHER = "Other categories"
+OTHER = "Otras categorías"
 
 # The order in which style.css's slice colors are used, by how many slices there are. Neighbours
 # must be told apart with any kind of sight, and the last slice also touches the first.
@@ -28,7 +28,7 @@ class Slice:
     percent: str
     color: str  # a class of style.css
     path: str
-    members: tuple[tuple[str, int, str], ...] = ()  # of "Other categories": name, cents, percent
+    members: tuple[tuple[str, int, str], ...] = ()  # of "Otras categorías": name, cents, percent
 
 
 @dataclass(frozen=True)
@@ -105,4 +105,4 @@ def _separators(slices: list[Slice], total: int) -> list[Separator]:
 
 def _percent(cents: int, total: int) -> str:
     tenths = (2000 * cents + total) // (2 * total)  # rounded, with whole numbers only
-    return f"{tenths // 10}.{tenths % 10}%" if tenths else "<0.1%"
+    return f"{tenths // 10},{tenths % 10}\N{NO-BREAK SPACE}%" if tenths else "<0,1\N{NO-BREAK SPACE}%"

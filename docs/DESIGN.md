@@ -1,6 +1,6 @@
 # Design
 
-Clear, calm and trustworthy: a finance app that is also friendly. English texts, short sentences.
+Clear, calm and trustworthy: a finance app that is also friendly. Spanish texts, speaking to the user as «tú», in short sentences.
 
 ## System
 Everything is in `finances/static/style.css`: tokens, base, layout, components, then pages.

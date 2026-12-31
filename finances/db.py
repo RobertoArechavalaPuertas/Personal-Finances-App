@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 from finances import backup
@@ -129,9 +130,31 @@ MERCHANT_CODES = [
     "ALTER TABLE transactions ADD COLUMN merchant_code TEXT NOT NULL DEFAULT ''",
 ]
 
+SPANISH_NAMES = [
+    # Only the names the app gave: one the user wrote stays, and none is ever repeated.
+    # Where a rule leads doesn't change, because `rule_targets` keeps its own names and ids.
+    *(f"""UPDATE categories SET name = '{spanish}' WHERE name = '{english}'
+        AND NOT EXISTS (SELECT 1 FROM categories WHERE comparable(name) = comparable('{spanish}'))"""
+      for english, spanish in [
+          ("Food", "Comida"), ("Eating out", "Comer fuera"), ("Home", "Casa"), ("Bills", "Facturas"),
+          ("Transport", "Transporte"), ("Health", "Salud"), ("Shopping", "Compras"), ("Leisure", "Ocio"),
+          ("Subscriptions", "Suscripciones"), ("Travel", "Viajes"), ("Cash", "Efectivo"),
+          ("Fees", "Comisiones"), ("Salary", "Nómina"), ("Other income", "Otros ingresos"),
+          ("Transfers", "Traspasos"), ("Uncategorized", "Sin categoría"), ("Savings", "Ahorro"),
+      ]),
+    # What the app called an account when the bank gave no name, and the one of the sample.
+    # The sample's is also its identifier, so loading it again still adds nothing.
+    "UPDATE bank_accounts SET name = 'Cuenta bancaria' WHERE name = 'Bank account'",
+    """UPDATE transactions SET account_name = 'Cuenta bancaria'
+        WHERE account_name = 'Bank account' AND account <> account_name""",
+    """UPDATE transactions SET account = 'Cuenta de ejemplo', account_name = 'Cuenta de ejemplo'
+        WHERE account = 'Sample account' AND account_name = 'Sample account'""",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
 MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
-              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS, ACCOUNT_BALANCES, MERCHANT_CODES]
+              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS, ACCOUNT_BALANCES, MERCHANT_CODES,
+              SPANISH_NAMES]
 
 
 class NotMigratedError(Exception):
@@ -164,6 +187,8 @@ def _only_for_the_owner(path: Path) -> None:
 
 def _migrate(conn: sqlite3.Connection, path: Path) -> None:
     """Bring the tables up to date, all or nothing, after copying what an existing database has."""
+    # As the app compares names: SQLite's own lower() ignores accented letters.
+    conn.create_function("comparable", 1, lambda name: unicodedata.normalize("NFC", name).casefold())
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         missing = MIGRATIONS[_version(conn):]  # read again: another request may have won
@@ -172,8 +197,8 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
                 backup.before(path, "update")
             except (OSError, sqlite3.Error) as error:
                 raise NotMigratedError(
-                    "This version has to update your database, and could not make a copy of it first."
-                    f" Your database was not changed. The problem was: {error}"
+                    "Esta versión tiene que actualizar tu base de datos y antes no ha podido hacer una copia."
+                    f" Tu base de datos no ha cambiado. El problema: {error}"
                 ) from error
         for migration in missing:
             for statement in migration:
