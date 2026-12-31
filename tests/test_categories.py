@@ -171,8 +171,8 @@ def test_delete_needs_another_existing_category(conn):
 
 
 @pytest.mark.parametrize("one, other", [
-    ("BIZUM 600111222", "BIZUM 600333444"),
-    ("Bizum recibido de 600 111 222", "Bizum recibido de 600 333 444"),
+    ("PAGO 600111222", "PAGO 600333444"),
+    ("Transferencia recibida de 600 111 222", "Transferencia recibida de 600 333 444"),
     ("TRANSFERENCIA A ES1200000001", "TRANSFERENCIA A ES1200000002"),
 ])
 def test_numbers_tell_people_apart_when_there_is_no_name(conn, one, other):

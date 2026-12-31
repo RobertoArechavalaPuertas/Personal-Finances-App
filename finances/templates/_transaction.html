@@ -38,12 +38,12 @@
       {{ avatar(t) }}
       <span class="what">
         <span class="description">{{ t.description or "(no description)" }}</span>
-        <span class="category">{{ t.category.name }}</span>
+        <span class="category">{{ "Waits for the Bizum it pays back" if t.is_waiting and t.pays_back else "Bizum to review, not counted yet" if t.is_waiting else t.category.name }}</span>
         {% if t.paid_back %}<span class="note">Your share: {{ t.share | money }}</span>{% endif %}
         {% if t.pays_back %}<span class="note">Pays back {{ t.pays_back.description or "(no description)" }}, {{ t.pays_back.booking_date | short_date }}</span>{% endif %}
         {% if reasons %}<span class="reason">{{ reasons | join(". ") }}</span>{% endif %}
       </span>
-      <span class="amount{{ '' if t.category.kind == 'ignored' or not t.signed_cents else ' saved' if t.category.kind == 'savings' else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
+      <span class="amount{{ '' if t.category.kind == 'ignored' or t.is_waiting or not t.signed_cents else ' saved' if t.category.kind == 'savings' else ' in' if t.signed_cents > 0 else ' out' }}">{{ t.signed_cents | signed_money }}</span>
       {{ chevron() }}
     </summary>
     <div class="panel">
@@ -56,12 +56,12 @@
           <option value="{{ category.id }}"{{ " selected" if category.id == t.category.id }}>{{ category.name }}</option>
           {% endfor %}
         </select>
-        <p class="hint" id="h{{ t.id }}">Save it for</p>
-        <div class="buttons" role="group" aria-labelledby="h{{ t.id }}">
+        {% if not t.is_bizum %}<p class="hint" id="h{{ t.id }}">Save it for</p>{% endif %}
+        <div class="buttons"{% if not t.is_bizum %} role="group" aria-labelledby="h{{ t.id }}"{% endif %}>
           {% if t.has_merchant %}
           <button name="applies_to" value="merchant">All from this merchant</button>
           {% endif %}
-          <button class="secondary" name="applies_to" value="payment">Only this one</button>
+          <button{% if t.has_merchant %} class="secondary"{% endif %} name="applies_to" value="payment">{{ "Save" if t.is_bizum else "Only this one" }}</button>
         </div>
       </form>
       {% if t.pays_back %}

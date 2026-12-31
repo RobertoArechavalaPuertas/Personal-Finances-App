@@ -19,8 +19,8 @@ def to_review(
 
 
 def _reasons(t: MonthTransaction, maybe_transfer: bool) -> list[str]:
-    if t.pays_back:
-        return []  # the user has said what it is
+    if t.pays_back or t.is_waiting:
+        return []  # the user has said what it is, or it is in the list of Bizums
     name, kind = t.category.name, t.category.kind
     reasons = []
     if kind == UNCATEGORIZED:

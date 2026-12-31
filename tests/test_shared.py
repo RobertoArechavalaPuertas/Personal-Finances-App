@@ -20,7 +20,7 @@ DINNER, ANA, LUIS, EVA = 1, 2, 3, 4
 def dinner(conn):
     store(conn, [
         txn("2026-01-10", 4000, OUT, "RESTAURANTE SOL"),
-        txn("2026-01-11", 2000, IN, "BIZUM ANA"),
+        txn("2026-01-11", 2000, IN, "ANA FICTICIA"),
     ])
     return conn
 
@@ -60,7 +60,7 @@ def test_half_of_a_dinner(dinner):
 
 def test_three_friends(conn):
     store(conn, [txn("2026-01-10", 4000, OUT, "RESTAURANTE SOL")] + [
-        txn("2026-01-11", 1000, IN, f"BIZUM {name}") for name in ("ANA", "LUIS", "EVA")
+        txn("2026-01-11", 1000, IN, f"{name} FICTICIA") for name in ("ANA", "LUIS", "EVA")
     ])
     for refund in (ANA, LUIS, EVA):
         shared.link(conn, refund, DINNER)
@@ -70,8 +70,8 @@ def test_three_friends(conn):
 
 def test_more_than_the_expense_is_refused(conn):
     store(conn, [
-        txn("2026-01-10", 4000, OUT, "RESTAURANTE SOL"), txn("2026-01-11", 2500, IN, "BIZUM ANA"),
-        txn("2026-01-11", 1501, IN, "BIZUM LUIS"), txn("2026-01-11", 1500, IN, "BIZUM EVA"),
+        txn("2026-01-10", 4000, OUT, "RESTAURANTE SOL"), txn("2026-01-11", 2500, IN, "ANA FICTICIA"),
+        txn("2026-01-11", 1501, IN, "LUIS FICTICIO"), txn("2026-01-11", 1500, IN, "EVA FICTICIA"),
     ])
     shared.link(conn, ANA, DINNER)
     with pytest.raises(shared.SharedError, match="€15.01 is more than the €15.00 left"):
@@ -149,7 +149,7 @@ def test_choosing_a_category_only_for_the_refund_unlinks_it(dinner):
 
 @pytest.mark.parametrize("chosen_from", [ANA, 3])
 def test_choosing_for_the_merchant_leaves_the_linked_ones(dinner, chosen_from):
-    store(dinner, [txn("2026-01-12", 700, IN, "BIZUM ANA")])
+    store(dinner, [txn("2026-01-12", 700, IN, "ANA FICTICIA")])
     shared.link(dinner, ANA, DINNER)
     categories.assign(dinner, chosen_from, category_id(dinner, "Other income"), whole_merchant=True)
     assert shown(dinner, ANA).category.name == "Eating out"
@@ -158,7 +158,7 @@ def test_choosing_for_the_merchant_leaves_the_linked_ones(dinner, chosen_from):
 
 
 def test_each_one_counts_in_its_own_month(conn):
-    store(conn, [txn("2026-01-30", 4000, OUT, "RESTAURANTE SOL"), txn("2026-02-02", 2000, IN, "BIZUM ANA")])
+    store(conn, [txn("2026-01-30", 4000, OUT, "RESTAURANTE SOL"), txn("2026-02-02", 2000, IN, "ANA FICTICIA")])
     shared.link(conn, ANA, DINNER)
     assert figures(january(conn)) == (0, 4000, -4000)
     assert figures(january(conn, "2026-02")) == (0, -2000, 2000)
@@ -214,14 +214,14 @@ def test_the_bank_data_is_never_changed(dinner):
 # In the pages
 
 PAYMENTS = """date,description,amount,currency,account,reference
-2026-03-10,BIZUM ANA,20.00,EUR,Main,1
+2026-03-10,ANA FICTICIA,20.00,EUR,Main,1
 2026-03-18,TOO LATE,-90.00,EUR,Main,2
 2026-03-17,LAST DAY,-90.00,EUR,Main,3
 2026-03-09,RESTAURANTE SOL,-40.00,EUR,Main,4
 2026-03-09,COFFEE,-1.50,EUR,Main,5
 2026-01-09,FIRST DAY,-90.00,EUR,Main,6
 2026-01-08,TOO OLD,-90.00,EUR,Main,7
-2026-03-09,BIZUM LUIS,20.01,EUR,Main,8
+2026-03-09,LUIS FICTICIO,20.01,EUR,Main,8
 """
 
 
@@ -246,23 +246,25 @@ def test_choosing_the_expense_in_the_page(client):
     links = re.findall(r'<a [^>]*href="([^"]*)"[^>]*>Pays back an expense</a>', page)
     assert links == ["/pays-back/1?month=2026-03&amp;show=review", "/pays-back/8?month=2026-03&amp;show=review"]
     page = client.get(links[0].replace("&amp;", "&")).text
-    assert listed(page) == ["LAST DAY", "COFFEE", "RESTAURANTE SOL", "FIRST DAY"]
+    # The likely ones first, then the rest from newest to oldest.
+    assert listed(page) == ["RESTAURANTE SOL", "LAST DAY", "COFFEE", "FIRST DAY"]
+    assert page.index("Most likely") < page.index("RESTAURANTE") < page.index("Other expenses") < page.index("COFFEE")
     assert "€40.00 left" in page and "€1.50 left" in page
     # Too small for this refund, so it can't be chosen.
-    assert re.findall(r'name="expense_id" value="(\d+)"', page) == ["3", "4", "6"]
+    assert re.findall(r'name="expense_id" value="(\d+)"', page) == ["4", "3", "6"]
     assert "will lower March 2026" in page
     older = re.search(r'<a href="([^"]*)">Show older expenses</a>', page)[1].replace("&amp;", "&")
     page = client.get(older).text
-    assert listed(page) == ["LAST DAY", "COFFEE", "RESTAURANTE SOL", "FIRST DAY", "TOO OLD"]
+    assert listed(page) == ["RESTAURANTE SOL", "LAST DAY", "COFFEE", "FIRST DAY", "TOO OLD"]
     assert "Show older" not in page
 
     client.post("/pays-back/1", data={"expense_id": 4, "month": "2026-03"})
     page = client.get("/dashboard?month=2026-03").text
     assert "Your share: €20.00" in row(page, 4) and "−€40.00" in row(page, 4)
-    assert "BIZUM ANA" in row(page, 4) and "Unlink" in row(page, 4)
+    assert "ANA FICTICIA" in row(page, 4) and "Unlink" in row(page, 4)
     assert "Pays back RESTAURANTE SOL" in row(page, 1) and "Eating out" in row(page, 1)
     assert "counts in" not in page  # the same month
-    assert "to review" in page and "BIZUM ANA" not in client.get("/dashboard?month=2026-03&show=review").text
+    assert "to review" in page and "ANA FICTICIA" not in client.get("/dashboard?month=2026-03&show=review").text
 
     response = client.post("/pays-back/8", data={"expense_id": 4, "month": "2026-03"})
     assert response.status_code == 400 and "€20.01 is more than the €20.00 left" in response.text
@@ -275,12 +277,12 @@ def test_choosing_the_expense_in_the_page(client):
 def test_different_months_are_explained(client):
     client.post("/pays-back/1", data={"expense_id": 6, "month": "2026-03"})
     assert "This money counts in March 2026" in row(client.get("/dashboard?month=2026-03").text, 1)
-    assert "BIZUM ANA counts in March 2026" in row(client.get("/dashboard?month=2026-01").text, 6)
+    assert "ANA FICTICIA counts in March 2026" in row(client.get("/dashboard?month=2026-01").text, 6)
 
 
 def test_no_difference_of_months_no_warning(client):
     client.post("/load", files={"file": ("a.csv", """date,description,amount,currency,account,reference
-2025-06-10,BIZUM EVA,5.00,EUR,Main,a
+2025-06-10,EVA FICTICIA,5.00,EUR,Main,a
 2025-06-09,TAXI,-9.00,EUR,Main,b
 """)})
     page = client.get("/pays-back/9").text
@@ -294,7 +296,7 @@ def test_only_money_in_has_this_page(client, path):
 
 def test_without_expenses(client):
     client.post("/load", files={"file": ("a.csv", """date,description,amount,currency,account,reference
-2020-06-10,BIZUM EVA,5.00,EUR,Main,a
+2020-06-10,EVA FICTICIA,5.00,EUR,Main,a
 """)})
     assert "No expenses" in client.get("/pays-back/9").text
 

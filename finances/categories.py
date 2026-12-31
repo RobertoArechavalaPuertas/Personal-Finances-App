@@ -3,12 +3,17 @@
 A payment's category is, in this order: the one chosen for that payment alone, the one
 chosen for its merchant, a built-in rule, Uncategorized. Only the user's choices are
 stored; the rest is worked out when reading, so a change applies to every payment.
+
+A Bizum is never sorted by the app: only the choice for that payment alone counts.
 """
 
 import re
 import sqlite3
 import unicodedata
+from pathlib import Path
 from typing import NamedTuple
+
+from finances import backup
 
 # How a category's money counts. "ignored" is for moves between accounts that are both here;
 # "savings" is for money set aside in one that isn't: it lowers the balance, but was not spent.
@@ -64,6 +69,24 @@ RULES = [
     *_rules("Salary", generic="NOMINA, SALARY, PAYROLL"),
     *_rules("Transfers", generic="TRASPASO, OWN TRANSFER"),
 ]
+# The kind of merchant, as an ISO 18245 code, for the banks that send it with the payment.
+MERCHANT_CODES = {
+    code: group
+    for group, codes in {
+        "Food": "5411 5422 5441 5451 5462 5499",
+        "Eating out": "5811 5812 5813 5814",
+        "Home": "5200 5211 5231 5251 5261 5712 5713 5714 5718 5719 5722",
+        "Bills": "4814 4899 4900 6300",
+        "Transport": "4011 4111 4112 4121 4131 4784 5541 5542 5552 7523",
+        "Health": "5912 5975 5976 8011 8021 8031 8041 8042 8043 8049 8050 8062 8071 8099",
+        "Shopping": "5311 5611 5621 5631 5641 5651 5655 5661 5691 5699 5732 5734 5941 5942 5945 5977",
+        "Leisure": "7832 7841 7922 7929 7932 7933 7941 7991 7996 7997 7998 7999",
+        "Travel": "4411 4511 4722 7011 7012 7512",
+        "Cash": "6010 6011",
+    }.items()
+    for code in codes.split()
+}
+
 RULES.sort(key=lambda rule: len(rule.words), reverse=True)  # AMAZON PRIME before AMAZON
 
 
@@ -91,19 +114,24 @@ class Categorizer:
             c for c in self._categories.values() if c.kind == UNCATEGORIZED
         )
 
-    def is_chosen(self, description: str, chosen_id: int | None, moved: bool = False) -> bool:
+    def is_chosen(
+        self, description: str, chosen_id: int | None, moved: bool = False, payment_text: str = ""
+    ) -> bool:
         """Whether the user picked the category as it is now, for the payment or its merchant."""
         if chosen_id is not None:
             return not moved
-        return merchant_of(description) in self._confirmed
+        return not is_bizum(description, payment_text) and merchant_of(description) in self._confirmed
 
     def category_of(
-        self, description: str, chosen_id: int | None, payment_text: str = ""
+        self, description: str, chosen_id: int | None, payment_text: str = "", merchant_code: str = ""
     ) -> Category:
+        if is_bizum(description, payment_text):
+            return self._categories[chosen_id] if chosen_id else self._uncategorized
         category_id = (
             chosen_id
             or self._merchants.get(merchant_of(description))
             or self._rule_target(description)
+            or self._rules.get(MERCHANT_CODES.get(merchant_code))
         )
         if not category_id and not self.may_be_transfer(description, payment_text):
             category_id = self._rule_target(payment_text)
@@ -121,6 +149,11 @@ class Categorizer:
     def _rule_target(self, text: str) -> int | None:
         rule = _matching_rule(normalize(text))
         return self._rules[rule.group] if rule else None
+
+
+def is_bizum(description: str, payment_text: str = "") -> bool:
+    """Money between people through Bizum, sent or received: "Envío Bizum pádel"."""
+    return any(re.fullmatch(r"BIZUM\d*", word) for word in _words(f"{description} {payment_text}"))
 
 
 def merchant_of(description: str) -> str:
@@ -177,6 +210,36 @@ def delete(conn: sqlite3.Connection, category_id: int, move_to: int) -> None:
         conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
 
 
+class Choices(NamedTuple):
+    """How much the user has chosen, which starting again removes."""
+
+    payments: int
+    merchants: int
+    links: int
+
+
+def choices(conn: sqlite3.Connection) -> Choices:
+    return Choices(*conn.execute(
+        "SELECT (SELECT count(*) FROM transactions WHERE category_id IS NOT NULL),"
+        " (SELECT count(*) FROM merchant_categories),"
+        " (SELECT count(*) FROM transactions WHERE pays_back IS NOT NULL)"
+    ).fetchone())
+
+
+def start_again(conn: sqlite3.Connection, path: str | Path) -> None:
+    """Forget every choice and link, after copying the database. Payments and categories stay."""
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")  # nothing can change between the copy and the removal
+        try:
+            backup.before(Path(path), "start-again")
+        except (OSError, sqlite3.Error) as error:
+            raise CategoryError(
+                f"Nothing was changed, because the app could not make a copy first. The problem was: {error}"
+            ) from error
+        conn.execute("UPDATE transactions SET category_id = NULL, choice_moved = 0, pays_back = NULL")
+        conn.execute("DELETE FROM merchant_categories")
+
+
 def assign(
     conn: sqlite3.Connection, transaction_id: int, category_id: int, whole_merchant: bool
 ) -> None:
@@ -189,11 +252,13 @@ def assign(
         conn.execute("BEGIN IMMEDIATE")
         _get(conn, category_id)
         row = conn.execute(
-            "SELECT description FROM transactions WHERE id = ?", (transaction_id,)
+            "SELECT description, payment_text FROM transactions WHERE id = ?", (transaction_id,)
         ).fetchone()
         if row is None:
             raise CategoryError("That payment does not exist.")
         if whole_merchant:
+            if is_bizum(row["description"], row["payment_text"]):
+                raise CategoryError("Each Bizum is chosen on its own: it has no merchant to remember.")
             merchant = merchant_of(row["description"])
             if not merchant:
                 raise CategoryError("The bank sent no text, so there is no merchant to remember.")

@@ -2,21 +2,7 @@
 {% from "_transaction.html" import avatar, hidden %}
 {% from "_parts.html" import alert, empty %}
 {% block title %}Pays back an expense{% endblock %}
-{% block main_class %} class="narrow"{% endblock %}
-{% block main %}
-<h1>Which expense does it pay back?</h1>
-{% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
-<div class="card row chosen">
-  {{ avatar(refund) }}
-  <span class="what"><b>{{ refund.description or "(no description)" }}</b> <span class="note">{{ refund.booking_date | full_date }}</span></span>
-  <span class="amount in">{{ refund.signed_cents | signed_money }}</span>
-</div>
-{% if other_months %}
-<p class="hint">This money counts in {{ refund.booking_date | month_name }}, the month of its bank date. If the expense is from another month,
-it will lower {{ refund.booking_date | month_name }}, not the month of the expense.</p>
-{% endif %}
-{% if expenses %}
-<p>You can choose an expense with at least {{ refund.signed_cents | money }} left to pay back.</p>
+{% macro choices(expenses) %}
 <ul class="card choices">
   {% for e in expenses %}
   <li class="row"{% if e.id == first_older %} id="older"{% endif %}>
@@ -39,6 +25,31 @@ it will lower {{ refund.booking_date | month_name }}, not the month of the expen
   </li>
   {% endfor %}
 </ul>
+{% endmacro %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<h1>Which expense does it pay back?</h1>
+{% if error %}{% call alert("error", "alert") %}<p>{{ error }}</p>{% endcall %}{% endif %}
+<div class="card row chosen">
+  {{ avatar(refund) }}
+  <span class="what"><b>{{ refund.description or "(no description)" }}</b> <span class="note">{{ refund.booking_date | full_date }}</span></span>
+  <span class="amount in">{{ refund.signed_cents | signed_money }}</span>
+</div>
+{% if other_months %}
+<p class="hint">This money counts in {{ refund.booking_date | month_name }}, the month of its bank date. If the expense is from another month,
+it will lower {{ refund.booking_date | month_name }}, not the month of the expense.</p>
+{% endif %}
+{% if likely or expenses %}
+<p>You can choose an expense with at least {{ refund.signed_cents | money }} left to pay back.</p>
+{% if likely %}
+<h2>Most likely</h2>
+<p class="hint">Suggested by the date, the amount and the words. Nothing is linked until you choose.</p>
+{{ choices(likely) }}
+{% endif %}
+{% if expenses %}
+{% if likely %}<h2>Other expenses</h2>{% endif %}
+{{ choices(expenses) }}
+{% endif %}
 {% else %}
 {% call empty("inbox", "No expenses from 60 days before to 7 days after.") %}{% endcall %}
 {% endif %}

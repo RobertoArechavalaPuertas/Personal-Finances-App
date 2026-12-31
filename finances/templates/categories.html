@@ -61,6 +61,17 @@
 </section>
 {% endif %}
 {% endfor %}
+{% if choices.payments or choices.merchants or choices.links %}
+<section class="kind">
+  <h2>Start again</h2>
+  <p class="hint">Forget what you chose and see how the app sorts every payment by itself.</p>
+  {% call confirmed("start-again", "Start again", "Start again?", "/start-again", "Start again") %}
+  {{ sent(filters) }}
+  <p>This removes the category you chose for {{ choices.payments }} {{ "payment" if choices.payments == 1 else "payments" }} and {{ choices.merchants }} {{ "merchant" if choices.merchants == 1 else "merchants" }}, and {{ choices.links }} {{ "link" if choices.links == 1 else "links" }} to an expense.</p>
+  <p>Your payments and your list of categories stay. The app makes a copy of everything first.</p>
+  {% endcall %}
+</section>
+{% endif %}
 <div class="window new-category" id="add-category" popover role="dialog" aria-labelledby="add-category-title">
   <h2 id="add-category-title">Add category</h2>
   {% with stay = true, error = none %}{% include "_category_form.html" %}{% endwith %}

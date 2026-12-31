@@ -1,4 +1,5 @@
-"""Copies of the database, next to it: one a day, and one before a new version changes its tables.
+"""Copies of the database, next to it: one a day, and one before a new version changes its tables
+or the user starts again.
 
 They undo a mistake or a damaged file. They do not help if the whole disk is lost.
 """
@@ -24,12 +25,12 @@ def daily(path: str | Path) -> None:
         old.unlink()
 
 
-def before_update(path: Path) -> None:
+def before(path: Path, what: str) -> None:
     """Always make a new copy, which is never replaced or removed.
 
     Today's daily copy may be missing the latest choices.
     """
-    name = f"{path.stem}-before-update-{date.today()}"
+    name = f"{path.stem}-before-{what}-{date.today()}"
     copy, number = _folder(path) / f"{name}.db", 1
     while copy.exists():
         number += 1

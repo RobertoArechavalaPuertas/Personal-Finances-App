@@ -32,8 +32,8 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 - `finances/bank.py`: connecting, updating and disconnecting a bank
 - `finances/balances.py`: which of the bank's balances says how much money there is now
 - `finances/updater.py`: asking the bank every 6 hours while the app is open
-- `finances/inbox.py`: new payments waiting for the user to look at their category
-- `finances/backup.py`: a copy of the database a day, and one before migrating
+- `finances/inbox.py`: new payments and Bizums waiting for the user
+- `finances/backup.py`: a copy of the database a day, and one before migrating or starting again
 - `finances/private.py`: access from the owner's devices through Tailscale
 - `finances/filters.py`: the dashboard's month, category and review list, read from the web address
 - `finances/web.py`: pages and access checks
@@ -41,7 +41,7 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 ## Pages
 - `/` is the landing: no financial data. `/dashboard` has the month's totals, transactions and categories.
   `/analytics` has the totals by category as charts; both carry their month in the menu (`menu_month`).
-  `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
+  `/pays-back/<id>` links some money in to an expense. `/new` lists new payments to classify, of any month, and `/bizums` the Bizums to review. `/bank` and `/load` bring payments. `/categories` renames, changes and deletes categories.
 - `/bank/callback` is registered in Enable Banking: never change it.
 - After a change, redirect with `_done`, which makes the next page say what was done. Its texts are in `DONE`.
 - Every page shares one menu and one background, in `base.html` and `body`. Only the landing has its own background, the navy scene of its drawing.
@@ -52,12 +52,14 @@ Read `docs/PRODUCT.md` for behavior and `docs/SECURITY.md` before touching data,
 
 ## Easy to get wrong
 - Every form of the dashboard sends its filters, so they survive a change. Totals always ignore the category filter.
-- Always: balance = income − expenses − savings, and money in − money out = balance + not counted in − not counted out.
+- Always: balance = income − expenses − savings, and money in − money out = balance + not counted in − not counted out
+  + Bizums waiting in − out.
   A `savings` category lowers the balance and is not an expense. `tests/test_totals.py` checks it.
 - The money in the account comes from the bank (`bank.balances`), never from adding payments up. `summary.balance` is only the
   month's result. If reading it fails, the update still counts.
 - A CSV account is its own name (`account = account_name`); a bank account never is. `origins.py` relies on it.
 - `description` is the other party, and names the merchant. `payment_text` is what the payment says. Rules read both.
+- A Bizum (`is_bizum`) is never sorted by a rule or by its merchant. While `is_waiting`, it is out of every total and only in `/bizums`.
 - `choice_moved = 1` marks a choice the app moved: it still applies, but the user has not confirmed it.
 - A database has sandbox or real payments, never both: `environments_used`. Real banks are listed in `bank.REAL_BANKS`.
 - `checked_at` is written before asking the bank, so a restart never asks more than the bank allows.

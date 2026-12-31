@@ -112,7 +112,8 @@ def test_previous_version_is_kept_and_copied_before_migrating(previous):
     for _ in range(2):  # opening again makes no more copies
         conn = db.connect(previous)
         month = month_summary(conn, "2026-01")
-        assert (month.income, month.expenses, month.balance) == (2000, 5500, -3500)
+        assert (month.income, month.expenses, month.balance) == (0, 5500, -5500)
+        assert month.waiting_in == 2000  # the Bizum, until it is reviewed
         assert [(t.id, t.category.id) for t in month.transactions] == [(10, 5), (9, 4), (8, 16), (7, 2)]
         assert "Mine" in [c.name for c in categories.all_categories(conn)]
         assert [row[0] for row in conn.execute("SELECT id FROM transactions WHERE is_new = 1")] == [8]

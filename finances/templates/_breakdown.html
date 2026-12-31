@@ -9,6 +9,9 @@
       {% if summary.savings_in or summary.savings_out %}
       <tr><th scope="row">Savings</th><td>{{ -summary.savings_in | money }}</td><td>{{ -summary.savings_out | money }}</td></tr>
       {% endif %}
+      {% if summary.waiting_in or summary.waiting_out %}
+      <tr><th scope="row">Bizums to review</th><td>{{ -summary.waiting_in | money }}</td><td>{{ -summary.waiting_out | money }}</td></tr>
+      {% endif %}
       {% for name, cents in summary.set_off_by_category %}
       <tr><th scope="row">Offset within {{ name }}</th><td>{{ -cents | money }}</td><td>{{ -cents | money }}</td></tr>
       {% endfor %}

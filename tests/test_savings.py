@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+from dataclasses import astuple
 
 import pytest
 from fastapi.testclient import TestClient
@@ -77,18 +78,25 @@ def test_updating_a_database_keeps_everything(tmp_path, monkeypatch, name, kind,
         patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:6])
         old = db.connect(path)
     categories_before = {c.id: c for c in categories.all_categories(old)}
-    store(old, [SALARY, SAVED, FOOD, txn("2026-01-04", 1000, IN, "BIZUM LUIS")])
+    old.executemany(
+        "INSERT INTO transactions (account, account_name, booking_date, cents, direction, description)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        [astuple(t)[:6] for t in (SALARY, SAVED, FOOD, txn("2026-01-04", 1000, IN, "BIZUM LUIS"))],
+    )
     old.execute("INSERT INTO categories (name, kind) VALUES (?, ?)", (name, kind))
     old.execute("UPDATE transactions SET category_id = 5 WHERE id = 2")
     old.execute("UPDATE transactions SET pays_back = 3 WHERE id = 4")
     old.execute("INSERT INTO merchant_categories VALUES ('MERCADONA', 7, 0)")
     old.commit()
-    tables = ("transactions", "merchant_categories", "rule_targets")
-    before = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t}")] for t in tables}
+    columns = {
+        t: ", ".join(row["name"] for row in old.execute(f"PRAGMA table_info({t})"))
+        for t in ("transactions", "merchant_categories", "rule_targets")
+    }
+    before = {t: [tuple(r) for r in old.execute(f"SELECT {c} FROM {t}")] for t, c in columns.items()}
     old.close()
     for _ in range(2):
         conn = db.connect(path)
-        assert {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t}")] for t in tables} == before
+        assert {t: [tuple(r) for r in conn.execute(f"SELECT {c} FROM {t}")] for t, c in columns.items()} == before
         after = {c.id: c for c in categories.all_categories(conn)}
         assert {i: after[i] for i in categories_before} == categories_before
         assert {c.name: c.kind for i, c in after.items() if i not in categories_before} == expected

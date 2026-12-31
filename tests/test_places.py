@@ -111,7 +111,7 @@ def test_nothing_opens_by_itself(client):
 
 def test_the_place_is_kept_when_linking_and_unlinking(client):
     client.post("/load", files={"file": ("in.csv", """date,description,amount,currency,account,reference
-2026-01-04,BIZUM ANA,1.00,EUR,Main,9
+2026-01-04,ANA FICTICIA,1.00,EUR,Main,9
 """)})
     refund = 6
     sent, address = lists(client)["review"]

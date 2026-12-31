@@ -59,13 +59,13 @@ def store(
             for row_id, txn in pairs:
                 conn.execute(
                     "UPDATE transactions SET account=?, account_name=?, booking_date=?, cents=?,"
-                    " direction=?, description=?, reference=?, payment_text=? WHERE id=?",
+                    " direction=?, description=?, reference=?, payment_text=?, merchant_code=? WHERE id=?",
                     (*astuple(txn), row_id),
                 )
             conn.executemany(
                 "INSERT INTO transactions (account, account_name, booking_date, cents,"
-                " direction, description, reference, payment_text, is_new)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " direction, description, reference, payment_text, merchant_code, is_new)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [(*astuple(txn), is_news(txn)) for txn in new],
             )
             added += len(new)
@@ -111,7 +111,7 @@ def _pair(stored, incoming, key, pairs, allowed) -> list[Transaction]:
 def _stored(conn: sqlite3.Connection, account: str) -> dict[int, Transaction]:
     rows = conn.execute(
         "SELECT id, account, account_name, booking_date, cents, direction, description,"
-        " reference, payment_text"
+        " reference, payment_text, merchant_code"
         " FROM transactions WHERE account = ? ORDER BY id",
         (account,),
     )

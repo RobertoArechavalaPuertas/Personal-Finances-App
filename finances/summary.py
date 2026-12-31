@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from finances.categories import UNCATEGORIZED, Categorizer, Category, merchant_of
+from finances.categories import UNCATEGORIZED, Categorizer, Category, is_bizum, merchant_of
 
 
 class Linked(NamedTuple):
@@ -32,6 +32,9 @@ class MonthTransaction:
     has_merchant: bool
     is_chosen: bool  # the user picked the category, for it or for its merchant
     may_be_transfer: bool  # its text says so, but it was with someone
+    is_bizum: bool
+    # A Bizum without a category yet, or money linked to one: left out of the totals until then.
+    is_waiting: bool
     pays_back: Linked | None = None  # the expense this money pays back
     paid_back: tuple[Linked, ...] = ()  # what others paid back of this expense
 
@@ -53,6 +56,8 @@ class MonthSummary:
     not_counted_out: int
     savings_in: int  # taken back from the savings
     savings_out: int  # set aside
+    waiting_in: int  # Bizums to review
+    waiting_out: int
     # Money in of an expense category (a refund), or out of an income one. It lowers its own
     # category, so it is taken off both money in and money out.
     set_off_by_category: list[tuple[str, int]]
@@ -100,13 +105,22 @@ def _as_shown(
 ) -> MonthTransaction:
     # What pays back an expense always has the category that the expense has now.
     decides = expense or row
+    category = categorizer.category_of(
+        decides["description"], decides["category_id"], decides["payment_text"], decides["merchant_code"]
+    )
+    bizum = is_bizum(row["description"], row["payment_text"])
+    waits = category.kind == UNCATEGORIZED and is_bizum(decides["description"], decides["payment_text"])
     return MonthTransaction(
         row["id"], row["booking_date"], row["account_name"], row["description"], row["payment_text"],
         row["cents"] if row["direction"] == "CRDT" else -row["cents"],
-        categorizer.category_of(decides["description"], decides["category_id"], decides["payment_text"]),
-        bool(merchant_of(row["description"])),
-        categorizer.is_chosen(row["description"], row["category_id"], bool(row["choice_moved"])),
+        category,
+        not bizum and bool(merchant_of(row["description"])),
+        categorizer.is_chosen(
+            row["description"], row["category_id"], bool(row["choice_moved"]), row["payment_text"]
+        ),
         categorizer.may_be_transfer(row["description"], row["payment_text"]),
+        bizum,
+        waits,
         expense and _linked(expense),
         paid_back,
     )
@@ -123,12 +137,16 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     moved = Counter()  # by direction
     not_counted = Counter()
     savings = Counter()
+    waiting = Counter()
     for t in transactions:
         category, cents = t.category, abs(t.signed_cents)
         direction = "in" if t.signed_cents > 0 else "out"
         # Without a category, money in is income, unless it pays back an expense.
         lowers_uncategorized = category.kind == UNCATEGORIZED and t.pays_back is not None
         moved[direction] += cents
+        if t.is_waiting:
+            waiting[direction] += cents
+            continue
         if category.kind == "ignored":
             not_counted[direction] += cents
             continue
@@ -146,5 +164,5 @@ def month_summary(conn: sqlite3.Connection, month: str) -> MonthSummary:
     return MonthSummary(
         income.most_common(), expenses.most_common(), transactions,
         moved["in"], moved["out"], not_counted["in"], not_counted["out"],
-        savings["in"], savings["out"], set_off.most_common(),
+        savings["in"], savings["out"], waiting["in"], waiting["out"], set_off.most_common(),
     )

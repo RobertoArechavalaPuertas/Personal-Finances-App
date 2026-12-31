@@ -7,11 +7,14 @@ The app only keeps which expense a refund pays back, and only because the user s
 import sqlite3
 from datetime import date, timedelta
 
+from finances.categories import NOT_SPENT, PAYMENT_WORDS, normalize
 from finances.money import money
 from finances.summary import MonthTransaction, read_transactions
 
 DAYS_BEFORE = timedelta(days=60)
 DAYS_AFTER = timedelta(days=7)
+DAYS_LIKELY = 7  # without a word in common, only an expense this near is worth suggesting
+MAX_LIKELY = 3
 
 
 class SharedError(ValueError):
@@ -38,6 +41,28 @@ def expenses_near(
     return read_transactions(
         conn, "direction = 'DBIT' AND booking_date BETWEEN ? AND ?", ("" if older else first, last)
     ), first
+
+
+def likely(refund: MonthTransaction, expenses: list[MonthTransaction]) -> list[MonthTransaction]:
+    """The few expenses it most probably pays back, best first. It only helps to choose.
+
+    They have enough left, and share a word with it ("pádel") or are only days away. What was
+    paid in full comes before a Bizum sent, which is usually the user's own part already.
+    """
+    said = _telling_words(refund)
+    found = []
+    for expense in expenses:
+        days = abs((date.fromisoformat(refund.booking_date) - date.fromisoformat(expense.booking_date)).days)
+        shared = len(said & _telling_words(expense))
+        fits = left_for(expense, refund.id) >= refund.signed_cents and expense.category.kind not in NOT_SPENT
+        if fits and (shared or days <= DAYS_LIKELY):
+            found.append(((expense.is_bizum, -shared, days), expense))
+    return [expense for _, expense in sorted(found, key=lambda pair: pair[0])[:MAX_LIKELY]]
+
+
+def _telling_words(t: MonthTransaction) -> set[str]:
+    words = normalize(f"{t.description} {t.payment_text}").split()
+    return {word for word in words if len(word) > 2} - PAYMENT_WORDS
 
 
 def has_older(conn: sqlite3.Connection, first: str) -> bool:
