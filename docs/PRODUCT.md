@@ -13,7 +13,8 @@ I only choose its category, and which expense a refund pays back.
 - Loads transactions from a CSV or an Enable Banking JSON file. Everything is in EUR.
 - Lets me create, rename and delete categories from the app. Deleting one moves its payments to another I choose.
 - Gives each payment a category, in this order: the one I chose for that payment, the one I chose for its
-  merchant, a built-in rule, "Uncategorized".
+  merchant, a built-in rule, "Uncategorized". Bizums are never sorted by the app: see below.
+- Lets me start again: it forgets my choices and links, after making a copy.
 - Moves one payment, or every past and future payment to that merchant.
 - Shows a month's income, expenses, savings and balance in the dashboard, and its totals by category as pie charts in Analytics.
 - Lists the month's transactions, newest first, for all categories or only one.
@@ -32,8 +33,10 @@ I only choose its category, and which expense a refund pays back.
   This month, the first card shows the money in the account instead, with the month's balance below.
 - **Analytics**: a month's expenses and income by category, as two pie charts. Going to the dashboard and back keeps the month.
 - **New payments**: the ones to classify, of any month. Reached from the dashboard.
+- **Bizums to review**: the ones without a category or link yet, of any month. Reached from the dashboard.
 - **Pays back an expense**: choosing the expense that some money pays back. Reached from any money in.
 - **Edit categories**: add, rename, change how each one counts, delete. They are grouped by how they count. Reached from the category dropdown.
+  "Start again" is at the end.
 - **Bank**: connect, update and disconnect a bank.
 - **Load data**: load a file or the sample.
 
@@ -45,6 +48,8 @@ Each category counts as an expense, as income, as savings or not at all. I can c
 - **Built-in rules** read the name of the other party first, and then what the payment says. If the other party has a
   name, what the payment says is not enough to put it in a category that is not counted: it still counts, and is listed
   to review.
+- **The kind of merchant** (supermarket, restaurant...) is used when the bank sends its code (ISO 18245). It goes after the name of
+  the other party and before what the payment says. Not every bank sends it, and payments already stored don't have it.
 - **Transfers** between my own accounts are listed but are neither income nor expenses. Built-in rules
   only recognize "TRASPASO" and "OWN TRANSFER", when the bank gives no name for the other party or the words are in that
   name. Others need to be moved once.
@@ -53,6 +58,7 @@ Each category counts as an expense, as income, as savings or not at all. I can c
   savings categories. No built-in rule leads to them.
 - **Refunds** lower their category's expenses. They are not income.
 - **Uncategorized** money in counts as income, and money out as an expense.
+- **Bizums** are left out of the totals until I review them.
 - **Pending** payments are skipped until the bank books them.
 - **A payment without a booking date** uses its value date, or its transaction date. Without any date it is skipped,
   and the app says so.
@@ -60,12 +66,14 @@ Each category counts as an expense, as income, as savings or not at all. I can c
 - **In your account** is what the bank says there is, added up if there are several accounts. See below.
 
 "How this is calculated" goes from what the bank shows to the cards. From money in and money out it takes off:
+- **Bizums to review**;
 - what is **not counted**;
 - what went to **savings**, or came back; and
 - what is **offset within a category**: money in of an expense category, such as a refund, or money out of an income
   one. It is taken off both sides, because it lowers its own category instead of adding to the other card.
 
-So this always holds: money in − money out = income − expenses − savings + not counted in − not counted out.
+So this always holds: money in − money out = income − expenses − savings + not counted in − not counted out
++ Bizums to review in − Bizums to review out.
 
 ## Charts
 Analytics uses the same totals as the dashboard's cards, so refunds and linked money are already taken off, and what is not
@@ -78,9 +86,19 @@ counted doesn't appear.
 - Percentages are rounded to one decimal, so they may add up to 99.9% or 100.1%.
 - A color goes with the position in the chart, not with the category, so it can change from month to month.
 
+## Bizums
+The bank says how much and a short text, not what a Bizum was for. So the app never guesses, sent or received.
+- A Bizum is any payment with the word "Bizum" in its text, such as "Envío Bizum pádel". The sign says if I sent it or got it.
+- Until I review it, it is out of income, expenses and savings. The dashboard says how many there are and how much they add up to this month.
+- One I received usually pays back an expense: I link it. If it is something else, I choose a category.
+- One I sent is my part of what another person paid: I choose its category.
+- Each one is chosen on its own, even if I chose a category for that person's other payments. Uncategorized is not an answer: it keeps waiting.
+- If some money pays back a Bizum still to review, it waits with it.
+
 ## Shared expenses
 I pay a dinner of €40.00 and get €20.00 back by Bizum: my real expense is €20.00. In the money that came in, "Pays back an
 expense" lists what I paid from 60 days before to 7 days after, newest first, and older expenses if I ask.
+- The up to 3 most likely come first: with enough left to pay back, and a word in common or at most 7 days apart. Payments go before Bizums I sent.
 - Nothing is linked by itself. The app only keeps my choice: amounts, dates and texts stay as the bank sent them, and
   the links stay when the bank is updated.
 - An expense can have several refunds; a refund pays back only one expense. Together they can't exceed the expense.
@@ -113,9 +131,15 @@ Money linked to the expense it pays back is never listed, nor makes that expense
 Choosing a category by hand, for the payment or its merchant, ends the last four. If I then delete that category, or change how it counts, they can
 appear again until I confirm the category.
 
+## Starting again
+In "Edit categories". It forgets the category I chose for each payment and merchant, and the links to expenses. Payments and the list of
+categories stay, so deleted categories don't come back. Nothing is asked again to the bank, which may no longer give the oldest payments.
+A copy of the database is made first, named "before-start-again"; if it can't, nothing changes.
+
 ## New payments
 A payment that an update brings is "to classify" until I choose its category, or accept the suggestion. These don't ask:
 - the history of the first load;
+- Bizums, which have their own list;
 - payments to a merchant whose category I already chose; and
 - payments more than 14 days older than the latest one I had: that is history the bank didn't give before.
 
@@ -156,7 +180,7 @@ unless both the reference and the text differ.
 
 ## Copies of the database
 The app keeps a copy a day of the last 14 days it was used. When a new version has to change the tables, it always makes
-another copy first, named "before-update", which it never replaces or removes. If it can't, it changes nothing, says why and
+another copy first, named "before-update", which it never replaces or removes. The same goes for starting again. If it can't, it changes nothing, says why and
 doesn't start.
 
 ## How updates work

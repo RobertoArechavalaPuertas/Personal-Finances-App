@@ -2,7 +2,7 @@
 {% from "_icons.html" import chevron, icon %}
 {% from "_filters.html" import sent %}
 {% from "_month.html" import month_picker %}
-{% from "_parts.html" import empty %}
+{% from "_parts.html" import empty, waiting_money %}
 {% from "_transaction.html" import transactions_by_day %}
 {% block title %}Dashboard{% endblock %}
 {% block main %}
@@ -30,7 +30,7 @@
   <div class="savings"><dt>Savings</dt><dd>{{ summary.savings | money }}</dd></div>
 </dl>
 
-{% if bank_problems or without_balance or new_count or (reasons and not filters.review) %}
+{% if bank_problems or without_balance or new_count or bizum_count or summary.waiting_in or summary.waiting_out or (reasons and not filters.review) %}
 <div class="notices">
   {% for problem in bank_problems %}
   <div class="message error" role="status">{{ icon("alert") }}<p>{{ problem }} <a href="/bank">Go to Bank</a></p></div>
@@ -40,6 +40,10 @@
   {% endfor %}
   {% if new_count %}
   <div class="message whole">{{ icon("inbox") }}<p><a href="/new">{{ new_count }} new {{ "payment" if new_count == 1 else "payments" }} to classify</a></p>{{ chevron() }}</div>
+  {% endif %}
+  {% if bizum_count or summary.waiting_in or summary.waiting_out %}
+  <div class="message warning whole">{{ icon("people") }}<p><a href="/bizums">{{ bizum_count }} {{ "Bizum" if bizum_count == 1 else "Bizums" }} to review</a>
+    {%- if summary.waiting_in or summary.waiting_out %}<br>Not in this month's totals yet: {{ waiting_money(summary) }}{% endif %}</p>{{ chevron() }}</div>
   {% endif %}
   {% if reasons and not filters.review %}
   <div class="message warning whole">{{ icon("alert") }}<p><a href="{{ filters.to_review().address }}#transactions">{{ reasons | length }} to review</a></p>{{ chevron() }}</div>

@@ -6,6 +6,12 @@
   <div>{{ caller() }}</div>
 </div>
 {% endmacro %}
+{# What the Bizums to review add up to, each way. #}
+{% macro waiting_money(summary) -%}
+{% if summary.waiting_in %}{{ summary.waiting_in | money }} in{% endif %}
+{%- if summary.waiting_in and summary.waiting_out %} and {% endif %}
+{%- if summary.waiting_out %}{{ summary.waiting_out | money }} out{% endif %}
+{%- endmacro %}
 {# When there is nothing to show: what that means, and what to do. #}
 {% macro empty(icon_name, title) %}
 <div class="empty">

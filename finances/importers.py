@@ -28,6 +28,7 @@ class Transaction:
     description: str
     reference: str | None = None
     payment_text: str = ""  # what the bank says about it, apart from who it was with
+    merchant_code: str = ""  # the kind of merchant (ISO 18245), if the bank says it
 
 
 @dataclass(frozen=True)
@@ -155,6 +156,7 @@ def _from_enable_banking(item: dict, day: str, account: str, account_name: str) 
         description=_clean(other_party.get("name")) or payment_text,
         reference=item.get("entry_reference") or None,
         payment_text=payment_text,
+        merchant_code=_clean(item.get("merchant_category_code")),
     )
 
 

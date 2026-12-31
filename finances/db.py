@@ -124,9 +124,14 @@ ACCOUNT_BALANCES = [
     "ALTER TABLE bank_accounts ADD COLUMN balance_read_at TEXT",
 ]
 
+MERCHANT_CODES = [
+    # The kind of merchant, as an ISO 18245 code. Empty when the bank doesn't send it.
+    "ALTER TABLE transactions ADD COLUMN merchant_code TEXT NOT NULL DEFAULT ''",
+]
+
 # Only ever add to the end: PRAGMA user_version counts how many a database already has.
 MIGRATIONS = [FIRST_VERSION, EDITABLE_CATEGORIES, BANK_CONNECTIONS, PAYMENT_TEXT_AND_MOVED_CHOICES,
-              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS, ACCOUNT_BALANCES]
+              AUTOMATIC_UPDATES, SHARED_EXPENSES, SAVINGS, ACCOUNT_BALANCES, MERCHANT_CODES]
 
 
 class NotMigratedError(Exception):
@@ -164,7 +169,7 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
         missing = MIGRATIONS[_version(conn):]  # read again: another request may have won
         if missing and conn.execute("SELECT EXISTS (SELECT 1 FROM sqlite_master)").fetchone()[0]:
             try:
-                backup.before_update(path)
+                backup.before(path, "update")
             except (OSError, sqlite3.Error) as error:
                 raise NotMigratedError(
                     "This version has to update your database, and could not make a copy of it first."

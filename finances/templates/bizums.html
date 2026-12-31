@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_parts.html" import empty %}
+{% from "_transaction.html" import transactions_by_day %}
+{% block title %}Bizums to review{% endblock %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<a class="back-link" href="/dashboard">Back to the dashboard</a>
+<h1>Bizums to review</h1>
+{% if transactions %}
+<p class="lead">{{ transactions | length }} left out of the totals until you say what {{ "it is" if transactions | length == 1 else "they are" }}.</p>
+<ul>
+  <li><b>You received it:</b> choose the expense it pays back, or a category if it is something else.</li>
+  <li><b>You sent it:</b> choose its category.</li>
+</ul>
+{{ transactions_by_day(transactions, categories, {"back": "bizums"}, with_year=true) }}
+{% else %}
+{% call empty("check", "No Bizums to review.") %}<p>New ones will appear here, and count when you say what they are.</p>{% endcall %}
+{% endif %}
+{% endblock %}

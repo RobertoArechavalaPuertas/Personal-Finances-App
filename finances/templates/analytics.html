@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_month.html" import month_picker %}
-{% from "_parts.html" import empty %}
+{% from "_parts.html" import empty, waiting_money %}
 {% block title %}Analytics{% endblock %}
 {% macro dot(color) %}<svg class="dot {{ color }}" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">{% if color %}<circle cx="6" cy="6" r="6"/>{% endif %}</svg>{% endmacro %}
 {# The same proportion as the slice, easier to compare as a length. #}
@@ -74,5 +74,8 @@
 <p class="centered"><a href="{{ latest.analytics }}">Go to the latest month with data</a></p>
 {% elif summary.transactions %}
 <p class="hint centered">Choose a category to see its payments. Savings, transfers and anything not counted are left out.</p>
+{% if summary.waiting_in or summary.waiting_out %}
+<p class="hint centered"><a href="/bizums">Bizums to review</a> are not here yet: {{ waiting_money(summary) }}.</p>
+{% endif %}
 {% endif %}
 {% endblock %}

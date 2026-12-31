@@ -125,7 +125,7 @@ def test_same_totals_as_the_cards(client):
     load(client,
          ("2026-01-02", "MERCADONA", "-50.00"), ("2026-01-03", "ZARA", "-30.00"),
          ("2026-01-04", "ZARA REFUND", "10.00"), ("2026-01-05", "NOMINA ACME", "1500.00"),
-         ("2026-01-06", "TRASPASO", "-400.00"), ("2026-01-07", "BIZUM ANA", "5.00"))
+         ("2026-01-06", "TRASPASO", "-400.00"), ("2026-01-07", "ANA FICTICIA", "5.00"))
     cards = re.findall(r"<dt>.*?</dt><dd>(.*?)</dd>", client.get("/dashboard?month=2026-01").text)
     expenses, income = charts(client)
     assert ("€1,435.00", total(income), total(expenses)) == ("€1,435.00", "€1,505.00", "€70.00") == tuple(cards[:3])

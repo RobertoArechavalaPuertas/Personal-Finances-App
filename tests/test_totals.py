@@ -37,9 +37,10 @@ def assert_it_adds_up(month):
     set_off = sum(cents for _, cents in month.set_off_by_category)
     assert month.money_in - month.money_out == (
         month.income - month.expenses - month.savings + month.not_counted_in - month.not_counted_out
+        + month.waiting_in - month.waiting_out
     )
-    assert month.income == month.money_in - month.not_counted_in - month.savings_in - set_off
-    assert month.expenses == month.money_out - month.not_counted_out - month.savings_out - set_off
+    assert month.income == month.money_in - month.waiting_in - month.not_counted_in - month.savings_in - set_off
+    assert month.expenses == month.money_out - month.waiting_out - month.not_counted_out - month.savings_out - set_off
     assert month.balance == month.income - month.expenses - month.savings
     assert all(type(cents) is int for cents in (*cards(month), month.money_in, month.money_out, set_off))
 
@@ -97,11 +98,12 @@ def test_transfer_with_and_without_the_word(conn):
 def test_bizum_received_and_sent(conn):
     store(conn, [txn("2026-01-09", 1500, IN, "BIZUM DE ANA"), txn("2026-01-10", 700, OUT, "BIZUM A LUIS")])
     month = summary(conn)
-    assert cards(month) == (1500, 700, 800)
-    assert month.income_by_category == [("Uncategorized", 1500)]
-    assert month.expenses_by_category == [("Uncategorized", 700)]
+    assert cards(month) == (0, 0, 0)  # they wait for the user
+    assert (month.waiting_in, month.waiting_out) == (1500, 700)
     # Ana pays her half of a dinner: moved to Eating out, it lowers that expense.
     move(conn, "BIZUM DE ANA", "Eating out")
+    assert cards(summary(conn)) == (0, -1500, 1500)
+    move(conn, "BIZUM A LUIS", "Leisure")
     assert cards(summary(conn)) == (0, -800, 800)
 
 
@@ -164,9 +166,10 @@ def test_a_whole_month_of_the_sample(conn):
     store(conn, parse_csv(sample_csv(date(2026, 3, 31))).transactions)
     for name in ("2026-02", "2026-03"):
         month = summary(conn, name)
-        assert cards(month) == (216500, 124272, 92228)
+        assert cards(month) == (215000, 124272, 90728)
         assert (month.money_in, month.money_out) == (218495, 151267)
         assert (month.not_counted_in, month.not_counted_out) == (0, 25000)
+        assert (month.waiting_in, month.waiting_out) == (1500, 0)
         assert month.set_off_by_category == [("Shopping", 1995)]
 
 
@@ -180,7 +183,9 @@ TEXTS = {
 # The same rules as the app, written again without using any of its code.
 BY_SQL = """
 WITH categorized AS (
-    SELECT t.cents, t.direction, coalesce(c.kind, 'uncategorized') AS kind, t.pays_back
+    SELECT t.cents, t.direction, t.pays_back,
+        CASE WHEN own.description LIKE 'BIZUM%' AND coalesce(c.kind, 'uncategorized') = 'uncategorized'
+             THEN 'waiting' ELSE coalesce(c.kind, 'uncategorized') END AS kind
     FROM transactions AS t
     -- What pays back an expense takes everything from that expense.
     JOIN transactions AS own ON own.id = coalesce(t.pays_back, t.id)
@@ -204,6 +209,8 @@ SELECT
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'ignored'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'CRDT' AND kind = 'savings'), 0),
     coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'savings'), 0),
+    coalesce(sum(cents) FILTER (WHERE direction = 'CRDT' AND kind = 'waiting'), 0),
+    coalesce(sum(cents) FILTER (WHERE direction = 'DBIT' AND kind = 'waiting'), 0),
     coalesce(sum(cents) FILTER (WHERE (kind, direction) IN (VALUES ('expense', 'CRDT'), ('income', 'DBIT'))
                                    OR (kind = 'uncategorized' AND pays_back IS NOT NULL)), 0)
 FROM categorized
@@ -250,5 +257,6 @@ def test_many_random_payments_add_up_and_match_plain_sql(conn, seed):
         assert tuple(conn.execute(BY_SQL, {"month": f"2026-{number:02}"}).fetchone()) == (
             month.income, month.expenses, month.money_in, month.money_out,
             month.not_counted_in, month.not_counted_out, month.savings_in, month.savings_out,
+            month.waiting_in, month.waiting_out,
             sum(cents for _, cents in month.set_off_by_category),
         )

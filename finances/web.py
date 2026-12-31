@@ -92,6 +92,7 @@ DONE = {
     "created": "Category added.",
     "updated": "Category saved.",
     "deleted": "Category deleted.",
+    "started-again": "Started again. A copy of how it was is in the backups folder.",
     "connected": "Bank connected. Now update its payments.",
     "disconnected": "Bank disconnected.",
 }
@@ -164,6 +165,7 @@ def create_app(
             "latest": _latest(conn, filters),
             "categories": categories.all_categories(conn),
             "new_count": inbox.count(conn),
+            "bizum_count": len(inbox.bizums(conn)),
             "bank_problems": [c.problem for c in connections if c.problem],
             "without_balance": [c.bank for c in connections if not c.reads_balance and not c.expired],
             # What there is now says nothing about another month.
@@ -198,6 +200,13 @@ def create_app(
             "uncategorized": UNCATEGORIZED,
         })
 
+    @app.get("/bizums")
+    def show_bizums(request: Request, conn: Conn):
+        return templates.TemplateResponse(request, "bizums.html", {
+            "transactions": inbox.bizums(conn),
+            "categories": categories.all_categories(conn),
+        })
+
     @app.post("/new/confirm")
     def confirm_new_payments(conn: Conn, up_to: Annotated[int, Form()]):
         inbox.confirm(conn, up_to)
@@ -230,14 +239,17 @@ def create_app(
         except shared.SharedError as problem:
             return PlainTextResponse(str(problem), 400)
         expenses, first_day = shared.expenses_near(conn, refund, older)
+        likely = shared.likely(refund, expenses)
+        others = [e for e in expenses if e not in likely]
         month = refund.booking_date[:7]
         query = urlencode(came_from.fields | {"older": "yes"})
         return templates.TemplateResponse(request, "pays_back.html", {
             "refund": refund,
-            "expenses": expenses,
+            "likely": likely,
+            "expenses": others,
             "left": {e.id: shared.left_for(e, refund_id) for e in expenses},
             "other_months": any(e.booking_date[:7] != month for e in expenses),
-            "first_older": next((e.id for e in expenses if e.booking_date < first_day), None),
+            "first_older": next((e.id for e in others if e.booking_date < first_day), None),
             "older_address": not older and shared.has_older(conn, first_day)
             and f"/pays-back/{refund_id}?{query}#older",
             "fields": came_from.fields,
@@ -292,6 +304,14 @@ def create_app(
             }, status_code=400)
         filters = _filters(conn, sent)
         return _done("created", filters.edit_categories if back == "categories" else filters.address)
+
+    @app.post("/start-again")
+    def start_again(request: Request, conn: Conn, sent: Sent):
+        try:
+            categories.start_again(conn, db_path)
+        except CategoryError as error:
+            return _edit_categories(request, conn, sent, str(error))
+        return _done("started-again", _filters(conn, sent).address)
 
     @app.post("/categories/{category_id}")
     def update_category(
@@ -443,23 +463,28 @@ def _done(what: str, address: str) -> RedirectResponse:
     return response
 
 
+# The lists of any month, by their address.
+WAITING = {"new": inbox.new_payments, "bizums": inbox.bizums}
+
+
 @dataclass(frozen=True)
 class ListShown:
-    """The list a form is in, to go back to the same place: the dashboard's, or the new payments."""
+    """The list a form is in, to go back to the same place: the dashboard's, the new payments or the Bizums."""
 
-    filters: Filters | None  # None for the new payments
+    filters: Filters | None  # None for the other two
+    back: str = ""  # which of the other two, by its key in WAITING
 
     @property
     def fields(self) -> dict[str, str]:
-        return self.filters.values if self.filters else {"back": "new"}
+        return self.filters.values if self.filters else {"back": self.back}
 
     @property
     def address(self) -> str:
-        return self.filters.address if self.filters else "/new"
+        return self.filters.address if self.filters else f"/{self.back}"
 
     def ids(self, conn: sqlite3.Connection) -> list[int]:
         if self.filters is None:
-            return [t.id for t in inbox.new_payments(conn)]
+            return [t.id for t in WAITING[self.back](conn)]
         month = f"{self.filters.month:%Y-%m}"
         transactions = month_summary(conn, month).transactions
         reasons = to_review(conn, month, transactions) if self.filters.review else {}
@@ -473,7 +498,7 @@ class ListShown:
 
 
 def _list(conn: sqlite3.Connection, values: FilterValues, back: str) -> ListShown:
-    return ListShown(None if back == "new" else _filters(conn, values))
+    return ListShown(None, back) if back in WAITING else ListShown(_filters(conn, values))
 
 
 def _filters(conn: sqlite3.Connection, values: FilterValues) -> Filters:
@@ -494,6 +519,7 @@ def _edit_categories(
         "categories": categories.all_categories(conn),
         "kinds": KINDS,
         "uncategorized": UNCATEGORIZED,
+        "choices": categories.choices(conn),
         "error": error,
     }, status_code=400 if error else 200)
 
